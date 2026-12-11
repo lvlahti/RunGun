@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141211">
+  <meta name="description" content="RunGun is a self-hosted multiplayer arena shooter. Create a private room, invite friends, and draft upgrades between rounds.">
+  <title>RunGun — Online Arena</title>
+  <link rel="icon" href="/rungun.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/client.js" type="module"></script>
+</head>
+<body data-view="welcome">
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand" aria-label="RunGun Arena">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">RUN<span>/</span>GUN</span>
+        <span class="brand-section">ARENA</span>
+      </div>
+      <div class="connection">
+        <span id="status" class="status" data-state="connecting" role="status">Connecting</span>
+        <button id="sound" class="top-action" type="button" aria-pressed="true" aria-label="Sound on" title="Toggle sound"><span aria-hidden="true">♪</span><span id="sound-text">Sound on</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <header class="masthead">
+      <div>
+        <p class="eyebrow"><span aria-hidden="true"></span> ONLINE ARENA SHOOTER</p>
+        <h1>RUN<span>/</span>GUN</h1>
+      </div>
+      <p class="intro">Duel across shifting arenas. Draft upgrades between rounds and make the next fight yours.</p>
+    </header>
+
+    <div class="play-grid">
+      <section class="arena-frame" aria-label="Arena">
+        <div class="stage-toolbar">
+          <div class="stage-mode"><span class="target-icon" aria-hidden="true"></span><span id="stage-mode">Arena preview</span></div>
+          <div id="map-nav" class="map-nav">
+            <button id="map-prev" type="button" aria-label="Previous arena">‹</button>
+            <span id="map-index" aria-live="polite">01 / 03</span>
+            <button id="map-next" type="button" aria-label="Next arena">›</button>
+          </div>
+          <div id="round-clock" class="round-clock" hidden></div>
+        </div>
+        <div class="viewport">
+          <canvas id="arena" width="1152" height="648" aria-label="RunGun arena" tabindex="0"></canvas>
+          <div id="map-caption" class="map-caption">
+            <p id="map-region">Freight basin</p>
+            <h2 id="map-name">Ember Docks</h2>
+          </div>
+          <div id="overlay" class="overlay" hidden>
+            <p id="overlay-kicker"></p>
+            <h2 id="overlay-title"></h2>
+            <p id="overlay-detail"></p>
+          </div>
+        </div>
+        <div id="local-hud" class="local-hud" hidden>
+          <div><small>Vitality</small><strong id="health-read">100</strong><div class="meter"><i id="health-meter"></i></div></div>
+          <div><small>Magazine</small><strong id="ammo-read">6 / 6</strong><div class="meter ammo-meter"><i id="ammo-meter"></i></div></div>
+          <div><small>Shield</small><strong id="shield-read">Ready</strong><div class="meter shield-meter"><i id="shield-meter"></i></div></div>
+        </div>
+        <div class="touch-pad" aria-label="Touch controls">
+          <div><button type="button" data-input="left" aria-label="Move left">←</button><button type="button" data-input="right" aria-label="Move right">→</button></div>
+          <div><button type="button" data-input="jump">Jump</button><button type="button" data-input="shield">Shield</button><button type="button" data-input="reload">Reload</button></div>
+        </div>
+      </section>
+
+      <aside class="session-panel" aria-label="Multiplayer room">
+        <section id="welcome-panel" class="welcome-panel">
+          <header class="panel-head">
+            <div class="panel-icon" aria-hidden="true"><span class="target-icon"></span></div>
+            <h2>Play online</h2>
+            <p>Host a private room or join a friend.</p>
+          </header>
+          <form id="enter-room">
+            <label for="callsign">Your callsign</label>
+            <input id="callsign" name="callsign" placeholder="Enter your name" maxlength="20" autocomplete="nickname" required>
+            <button id="create" class="primary" type="submit" value="create" disabled>Create room <span aria-hidden="true">↗</span></button>
+            <div class="divider"><span>or join with a code</span></div>
+            <div class="join-row">
+              <div>
+                <label for="invite">Room code</label>
+                <input id="invite" name="code" placeholder="ABC234" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false">
+              </div>
+              <button id="join" class="secondary" type="submit" value="join" disabled>Join <span aria-hidden="true">→</span></button>
+            </div>
+          </form>
+          <div class="panel-foot"><span class="people-icon" aria-hidden="true"></span> 2–4 players per room</div>
+        </section>
+
+        <section id="room-panel" hidden>
+          <header class="panel-head room-head">
+            <p class="minor-label" id="room-mode">Private room</p>
+            <h2 id="room-code"></h2>
+            <button id="copy-code" type="button" class="secondary small">Copy invite link <span aria-hidden="true">↗</span></button>
+            <input id="copy-fallback" class="copy-fallback" aria-label="Invite link" readonly hidden>
+          </header>
+          <section id="lobby-settings" class="lobby-settings">
+            <label for="win-target">Rounds to win</label>
+            <select id="win-target"><option value="3">3</option><option value="5" selected>5</option><option value="7">7</option></select>
+          </section>
+          <ul id="roster" class="roster" aria-label="Players"></ul>
+          <section id="draft-panel" class="draft-panel" hidden>
+            <h3>Choose an upgrade</h3>
+            <p id="draft-hint"></p>
+            <div id="card-list" class="card-list"></div>
+          </section>
+          <p id="room-note" class="room-note"></p>
+          <button id="start" class="primary" type="button" hidden>Start match <span aria-hidden="true">→</span></button>
+          <button id="rematch" class="primary" type="button" hidden>Back to lobby <span aria-hidden="true">↻</span></button>
+          <button id="leave" class="text-button" type="button">Leave room</button>
+        </section>
+        <p id="notice" role="status" class="notice" hidden></p>
+      </aside>
+    </div>
+
+    <section class="controls" aria-label="Controls">
+      <div class="controls-label"><span class="keyboard-icon" aria-hidden="true"></span><h2>Controls</h2></div>
+      <ul class="keyboard-bindings">
+        <li><kbd>A</kbd><kbd>D</kbd> <span>Move</span></li>
+        <li><kbd>Space</kbd> <span>Jump</span></li>
+        <li><kbd>LMB</kbd> <span>Fire</span></li>
+        <li><kbd>RMB</kbd> <span>Shield</span></li>
+        <li><kbd>R</kbd> <span>Reload</span></li>
+      </ul>
+      <p class="touch-bindings">Tap the arena to aim and fire. Hold the buttons to move.</p>
+    </section>
+  </main>
+</body>
+</html>

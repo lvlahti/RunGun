@@ -1,0 +1,12 @@
+services:
+  rungun:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      HOST: 0.0.0.0
+      PORT: '3000'
+      MAX_ROOMS: ${MAX_ROOMS:-100}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+    ports:
+      - '${RUN_GUN_BIND:-0.0.0.0}:${RUN_GUN_PORT:-3000}:3000'
