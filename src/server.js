@@ -15,7 +15,7 @@ const CONTENT_TYPES = {
   '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp',
 };
 const STEP_MS = 1000 / TICK_RATE;
-const SNAPSHOT_INTERVAL = 3;
+const SNAPSHOT_INTERVAL = 2;
 const PACKET_RATE = 80;
 const PACKET_BURST = 120;
 
@@ -60,6 +60,7 @@ function readInput(message) {
     jump: message.jump === true, shield: message.shield === true,
     shoot: message.shoot === true, reload: message.reload === true,
     aimX: Math.cos(message.aim), aimY: Math.sin(message.aim),
+    seq: Number.isSafeInteger(message.seq) && message.seq >= 0 ? message.seq : 0,
   };
 }
 
@@ -70,7 +71,7 @@ function send(peer, object) {
     socket.terminate();
     return;
   }
-  socket.send(JSON.stringify(object));
+  socket.send(typeof object === 'string' ? object : JSON.stringify(object));
 }
 
 function error(peer, code, message) {
@@ -80,8 +81,9 @@ function error(peer, code, message) {
 function broadcast(group) {
   const state = group.game.snapshot();
   const events = group.game.drainEvents();
+  const packet = JSON.stringify({ ...state, events });
   for (const seat of group.seats.values()) {
-    if (seat.peer) send(seat.peer, { ...state, events });
+    if (seat.peer) send(seat.peer, packet);
   }
 }
 
@@ -181,6 +183,7 @@ export function createGameServer({ maxRooms = 100, publicOrigin, rejoinMs = 20_0
 
   function dispatch(peer, message) {
     if (['create', 'join', 'resume'].includes(message.type)) return enter(peer, message);
+    if (message.type === 'ping' && Number.isFinite(message.sent)) return send(peer, {type:'pong',sent:message.sent});
     const seat = peer.seat;
     if (!seat) return error(peer, 'not_joined', 'Create or join a room first.');
     const { id, group } = seat;
