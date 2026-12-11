@@ -4,8 +4,8 @@ import { createServer } from 'node:http';
 import { extname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
-import { MAX_PLAYERS } from '../public/content.js';
-import { Room, TICK_RATE } from './game.js';
+import { MAX_PLAYERS, TICK_RATE } from '../public/content.js';
+import { Room } from './game.js';
 
 const PUBLIC_DIR = new URL('../public/', import.meta.url);
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -173,7 +173,7 @@ export function createGameServer({ maxRooms = 100, publicOrigin, rejoinMs = 20_0
     }
     const id = randomBytes(7).toString('hex');
     const seat = { id, group, token: randomBytes(24).toString('base64url'), peer: null, expires: null };
-    group.game.addPlayer(id, name);
+    group.game.addPlayer(id, name, message.avatar);
     if (message.type === 'create') group.game.configure(id, group.game.target, message.arenaId);
     group.seats.set(id, seat);
     attach(peer, seat);

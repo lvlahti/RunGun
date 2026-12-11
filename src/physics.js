@@ -1,18 +1,25 @@
 import { BODY, HEIGHT, WIDTH } from '../public/content.js';
 
-const GRAVITY = 1530;
-const RUN_ACCELERATION = 2800;
-const AIR_ACCELERATION = 1750;
+const GRAVITY = 1660;
+const RUN_ACCELERATION = 2950;
+const AIR_ACCELERATION = 1460;
 const MAX_FALL_SPEED = 970;
+const LANDING_TOLERANCE = .001;
 const { halfWidth, halfHeight } = BODY;
 
 export const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 
-export function movePlayer(player, platforms, dt) {
+export function movePlayer(player, platforms, previousPlatforms, dt) {
   const { stats, input } = player;
+  const support = player.grounded ? player.support : -1;
+  const platformBefore = previousPlatforms[support];
+  const platformNow = platforms[support];
+  const carryX = platformNow && platformBefore ? platformNow.x - platformBefore.x : 0;
+  const carryY = platformNow && platformBefore ? platformNow.y - platformBefore.y : 0;
   const direction = Number(input.right) - Number(input.left);
   const acceleration = player.grounded ? RUN_ACCELERATION : AIR_ACCELERATION;
   player.vx += clamp(direction * stats.speed - player.vx, -acceleration * dt, acceleration * dt);
+  player.knockX *= Math.exp(-5.7 * dt);
   if (player.grounded) player.coyote = 0.085;
   player.coyote = Math.max(0, player.coyote - dt);
   player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
@@ -24,28 +31,37 @@ export function movePlayer(player, platforms, dt) {
   }
 
   const oldX = player.x;
-  let nextX = clamp(oldX + player.vx * dt, halfWidth, WIDTH - halfWidth);
+  player.y += carryY;
+  const horizontal = (player.vx + player.knockX) * dt + carryX;
+  let nextX = clamp(oldX + horizontal, halfWidth, WIDTH - halfWidth);
   for (const platform of platforms) {
     if (platform.oneWay || player.y + halfHeight <= platform.y || player.y - halfHeight >= platform.y + platform.h) continue;
-    if (player.vx > 0 && oldX + halfWidth <= platform.x && nextX + halfWidth > platform.x) {
+    if (horizontal > 0 && oldX + halfWidth <= platform.x && nextX + halfWidth > platform.x) {
       nextX = platform.x - halfWidth;
     }
-    if (player.vx < 0 && oldX - halfWidth >= platform.x + platform.w && nextX - halfWidth < platform.x + platform.w) {
+    if (horizontal < 0 && oldX - halfWidth >= platform.x + platform.w && nextX - halfWidth < platform.x + platform.w) {
       nextX = platform.x + platform.w + halfWidth;
     }
   }
-  if (nextX !== oldX + player.vx * dt) player.vx = 0;
+  if (nextX !== oldX + horizontal) {
+    player.vx = 0;
+    player.knockX = 0;
+  }
   player.x = nextX;
 
   const oldY = player.y;
   player.vy = Math.min(player.vy + GRAVITY * dt, MAX_FALL_SPEED);
   let nextY = oldY + player.vy * dt;
   player.grounded = false;
-  for (const platform of platforms) {
+  player.support = -1;
+  player.springing = false;
+  for (const [index, platform] of platforms.entries()) {
     if (nextX + halfWidth <= platform.x || nextX - halfWidth >= platform.x + platform.w) continue;
-    if (player.vy >= 0 && oldY + halfHeight <= platform.y && nextY + halfHeight >= platform.y) {
+    const previousTop = index === support ? platform.y : previousPlatforms[index].y;
+    if (player.vy >= 0 && oldY + halfHeight <= previousTop + LANDING_TOLERANCE && nextY + halfHeight >= platform.y) {
       nextY = platform.y - halfHeight;
       player.grounded = true;
+      player.support = index;
       player.jumped = false;
     }
     if (!platform.oneWay && player.vy < 0 && oldY - halfHeight >= platform.y + platform.h && nextY - halfHeight < platform.y + platform.h) {
@@ -55,6 +71,14 @@ export function movePlayer(player, platforms, dt) {
   if (nextY !== oldY + player.vy * dt || player.grounded) player.vy = 0;
   player.y = Math.max(halfHeight, nextY);
   if (nextY < halfHeight) player.vy = 0;
+  const spring = platforms[player.support]?.spring;
+  if (spring) {
+    player.vy = -spring;
+    player.grounded = false;
+    player.support = -1;
+    player.jumped = true;
+    player.springing = true;
+  }
   return player.y < HEIGHT + 76;
 }
 

@@ -1,211 +1,282 @@
-import { HEIGHT, TEAM_COLORS, WIDTH } from './content.js';
+import { AVATARS, HEIGHT, TEAM_COLORS, TICK_RATE, WIDTH, arenaPlatforms } from './content.js';
 
 const TAU = Math.PI * 2;
 const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)');
-const backgroundImage = new Image();
-backgroundImage.src = '/ember-docks.webp';
+const INK = '#201929';
 
-function shape(ctx, points, fill) {
-  ctx.fillStyle = fill;
+function noise(seed) {
+  const value = Math.sin(seed * 86.183 + 18.766) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+function polygon(ctx, points, color, border) {
   ctx.beginPath();
   ctx.moveTo(...points[0]);
   for (const point of points.slice(1)) ctx.lineTo(...point);
   ctx.closePath();
+  ctx.fillStyle = color;
   ctx.fill();
-}
-
-function noise(seed) {
-  const n = Math.sin(seed * 86.183 + 18.766) * 43758.5453;
-  return n - Math.floor(n);
-}
-
-function landscape(ctx, arena) {
-  const { palette } = arena;
-  const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-  sky.addColorStop(0, palette.sky);
-  sky.addColorStop(.72, palette.horizon);
-  sky.addColorStop(1, palette.near);
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-  const center = arena.id === 'saltworks' ? 370 : 785;
-  const scale = arena.id === 'night-circuit' ? 78 : 111;
-  const glow = ctx.createRadialGradient(center, 224, 20, center, 224, scale * 2.3);
-  glow.addColorStop(0, `${palette.sun}80`);
-  glow.addColorStop(1, `${palette.sun}00`);
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  ctx.fillStyle = `${palette.sun}c4`;
-  ctx.beginPath();
-  ctx.arc(center, 224, scale, 0, TAU);
-  ctx.fill();
-  for (let i = 0; i < 42; i++) {
-    ctx.fillStyle = `${palette.light}45`;
-    ctx.fillRect(noise(i + 30) * WIDTH, noise(i + 200) * 280, 1 + noise(i) * 2, 1);
-  }
-  const ridges = [
-    [palette.far, 417, 102, 27, 43],
-    [palette.near, 506, 151, 42, 29],
-    [`${palette.sky}e0`, 596, 154, 83, 24],
-  ];
-  for (const [color, base, depth, seed, step] of ridges) {
-    const outline = [[0, HEIGHT]];
-    for (let x = 0; x <= WIDTH + step; x += step) {
-      const wave = .38 + .52 * Math.abs(Math.sin(x / 205 + seed));
-      outline.push([x, base - (noise(seed + x / step) * .55 + wave) * depth]);
-    }
-    outline.push([WIDTH, HEIGHT]);
-    shape(ctx, outline, color);
-  }
-
-  ctx.strokeStyle = `${palette.sky}b5`;
-  ctx.fillStyle = palette.near;
-  for (const [x, y, h] of [[57, 504, 305], [135, 520, 167], [1020, 500, 221], [1089, 529, 315]]) {
-    ctx.fillRect(x, y - h, 8, h);
-    ctx.fillRect(x - 21, y - h + 40, 48, 6);
-    ctx.fillRect(x + 3, y - h - 20, 2, 22);
-    ctx.beginPath();
-    ctx.moveTo(x - 19, y - h + 47);
-    ctx.lineTo(x + 5, y - h + 85);
-    ctx.lineTo(x + 26, y - h + 47);
+  if (border) {
+    ctx.strokeStyle = border;
     ctx.stroke();
   }
 }
 
-function platform(ctx, { x, y, w, h, hazardStripe, oneWay }, palette) {
-  ctx.fillStyle = '#110e13a8';
-  ctx.fillRect(x + 5, y + 7, w + 1, h + 6);
-  const face = ctx.createLinearGradient(0, y, 0, y + h);
-  face.addColorStop(0, palette.steel);
-  face.addColorStop(1, '#161218');
-  shape(ctx, [[x, y], [x + w, y], [x + w, y + h - 5], [x + w - 6, y + h], [x + 6, y + h], [x, y + h - 5]], face);
-  ctx.fillStyle = `${palette.edge}b8`;
-  ctx.fillRect(x, y, w, 2);
-  ctx.fillStyle = `${palette.line}b8`;
-  ctx.fillRect(x + 2, y + 5, w - 4, 1);
-  ctx.fillStyle = '#0d0b10';
-  ctx.fillRect(x + 2, y + h - 3, w - 4, 1);
-  for (let i = 15; i < w - 4; i += oneWay ? 28 : 48) {
-    ctx.fillStyle = '#140f16';
-    ctx.fillRect(x + i, y + 10, 13, 5);
-    ctx.fillStyle = palette.line;
-    ctx.fillRect(x + i + 2, y + 15, 9, 1);
-  }
-  if (hazardStripe) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x + 4, y + 20, w - 8, 7);
-    ctx.clip();
-    ctx.fillStyle = '#120e12';
-    ctx.fillRect(x, y + 20, w, 7);
-    for (let i = 0; i < w; i += 22) {
-      ctx.fillStyle = `${palette.edge}7d`;
-      shape(ctx, [[x + i, y + 27], [x + i + 8, y + 27], [x + i + 15, y + 20], [x + i + 7, y + 20]], ctx.fillStyle);
-    }
-    ctx.restore();
-  }
-  if (w > 100) {
-    ctx.fillStyle = palette.light;
-    ctx.fillRect(x + 5, y + 3, 6, 2);
-    ctx.fillRect(x + w - 11, y + 3, 6, 2);
-  }
+function ellipse(ctx, x, y, width, height, fill) {
+  ctx.beginPath();
+  ctx.ellipse(x, y, width, height, 0, 0, TAU);
+  ctx.fillStyle = fill;
+  ctx.fill();
 }
 
-function scenery(arena) {
+function background(arena) {
   const surface = document.createElement('canvas');
   surface.width = WIDTH;
   surface.height = HEIGHT;
   const ctx = surface.getContext('2d', { alpha: false });
-  if (arena.id === 'ember-docks' && backgroundImage.naturalWidth) ctx.drawImage(backgroundImage, 0, 0, WIDTH, HEIGHT);
-  else landscape(ctx, arena);
-
-  const shade = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-  shade.addColorStop(0, '#170f1726');
-  shade.addColorStop(.7, '#170f1710');
-  shade.addColorStop(1, '#130f17e5');
-  ctx.fillStyle = shade;
+  const { palette, motif } = arena;
+  ctx.fillStyle = palette.sky;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  const wash = ctx.createRadialGradient(613, 389, 170, 613, 389, 640);
+  wash.addColorStop(0, `${palette.glow}ae`);
+  wash.addColorStop(1, `${palette.sky}00`);
+  ctx.fillStyle = wash;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-  for (const pad of arena.platforms) platform(ctx, pad, arena.palette);
+  ctx.fillStyle = `${palette.light}11`;
+  for (let row = 1; row < 28; row++) {
+    for (let column = 1; column < 49; column++) {
+      if (noise(row * 31 + column) > .42) ctx.fillRect(column * 24, row * 24, 1.5, 1.5);
+    }
+  }
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = `${palette.edge}32`;
+  ctx.fillStyle = `${palette.glow}5c`;
 
-  ctx.strokeStyle = `${arena.palette.light}50`;
-  ctx.lineWidth = 1;
-  for (const [x, y, sx, sy] of [[20, 21, 1, 1], [WIDTH - 21, 21, -1, 1], [20, HEIGHT - 21, 1, -1], [WIDTH - 21, HEIGHT - 21, -1, -1]]) {
+  switch (motif) {
+    case 'loops': {
+      ctx.save();
+      ctx.translate(571, 350);
+      ctx.rotate(-.37);
+      for (const [rx, ry] of [[386, 180], [411, 208], [445, 237]]) {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, Math.PI * 1.04, Math.PI * 2.86);
+        if (rx === 386) ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+      break;
+    }
+    case 'rings':
+      for (const x of [384, 915]) {
+        for (const radius of [114, 175, 236]) {
+          ctx.beginPath();
+          ctx.arc(x, 354, radius, 0, TAU);
+          if (radius === 114) ctx.fill();
+          ctx.stroke();
+        }
+      }
+      break;
+    case 'petals':
+      ctx.save();
+      ctx.translate(583, 390);
+      for (let index = 0; index < 5; index++) {
+        ctx.rotate(TAU / 5);
+        ctx.beginPath();
+        ctx.ellipse(0, -139, 83, 224, -.36, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+      break;
+    case 'weave':
+      for (let index = 0; index < 6; index++) {
+        const y = 154 + index * 29;
+        ctx.beginPath();
+        ctx.moveTo(-50, y + 165);
+        ctx.bezierCurveTo(400, y - 205, 737, y + 369, 1205, y + 77);
+        ctx.stroke();
+      }
+      break;
+  }
+
+  const border = 26;
+  ctx.strokeStyle = `${palette.light}43`;
+  ctx.lineWidth = 2;
+  for (const [x, y, dx, dy] of [[border, border, 1, 1], [WIDTH - border, border, -1, 1], [border, HEIGHT - border, 1, -1], [WIDTH - border, HEIGHT - border, -1, -1]]) {
     ctx.beginPath();
-    ctx.moveTo(x, y + sy * 12);
+    ctx.moveTo(x + dx * 14, y);
     ctx.lineTo(x, y);
-    ctx.lineTo(x + sx * 18, y);
+    ctx.lineTo(x, y + dy * 14);
     ctx.stroke();
   }
   return surface;
 }
 
-function fighter(ctx, player, seconds, isLocal) {
-  const { x, y, slot, aimX, aimY, shield } = player;
+function fixtures(ctx, pad, origin, palette) {
+  ctx.lineWidth = 1.6;
+  if (pad.tether) {
+    const { x, y } = pad.tether;
+    const shift = pad.x + pad.w / 2 - x;
+    ctx.strokeStyle = `${palette.light}7f`;
+    for (const side of [-1, 1]) {
+      const tie = x + side * pad.w * .18;
+      const end = pad.x + pad.w * (.5 + side * .31);
+      ctx.beginPath();
+      ctx.moveTo(tie, y);
+      ctx.quadraticCurveTo(tie + shift * .30, (y + pad.y) / 2, end, pad.y);
+      ctx.stroke();
+      ellipse(ctx, tie, y, 4.5, 4.5, palette.edge);
+      ellipse(ctx, tie, y, 1.7, 1.7, palette.ink);
+    }
+    return;
+  }
+  if (!pad.motion) return;
+  const x = origin.x + origin.w / 2;
+  const y = origin.y + origin.h / 2;
+  const travelX = (pad.motion.x ?? 0) * 1.10;
+  const travelY = (pad.motion.y ?? 0) * 1.16;
+  ctx.strokeStyle = `${palette.light}50`;
+  ctx.setLineDash([4, 7]);
+  ctx.beginPath();
+  ctx.moveTo(x - travelX, y - travelY);
+  ctx.lineTo(x + travelX, y + travelY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  for (const side of [-1, 1]) ellipse(ctx, x + side * travelX, y + side * travelY, 3.8, 3.8, palette.edge);
+}
+
+function drawPlatform(ctx, pad, palette) {
+  const { x, y, w, h } = pad;
+  const lip = Math.min(10, h / 2);
+  const shape = [[x, y], [x + w, y], [x + w, y + h - lip], [x + w - lip, y + h], [x + lip, y + h], [x, y + h - lip]];
+  polygon(ctx, shape.map(([px, py]) => [px + 4, py + 6]), '#0f0d19ad');
+  polygon(ctx, shape, palette.slab);
+  polygon(ctx, [[x, y + lip], [x + w, y + lip], [x + w, y + h - lip], [x + w - lip, y + h], [x + lip, y + h], [x, y + h - lip]], `${palette.ink}71`);
+  ctx.fillStyle = pad.spring ? palette.accent : palette.edge;
+  ctx.fillRect(x, y, w, pad.spring ? 5 : 3);
+  ctx.fillStyle = `${palette.light}ac`;
+  ctx.fillRect(x + 6, y + 5, 5, 2);
+  ctx.fillRect(x + w - 11, y + 5, 5, 2);
+  if (pad.motion || pad.spring) {
+    ctx.strokeStyle = pad.spring ? palette.accent : `${palette.light}a0`;
+    ctx.lineWidth = 1.7;
+    const center = x + w / 2;
+    for (const offset of [-11, 0, 11]) {
+      const sx = center + offset;
+      ctx.beginPath();
+      ctx.moveTo(sx - 3, y + h - 7);
+      ctx.lineTo(sx, y + h - 11);
+      ctx.lineTo(sx + 3, y + h - 7);
+      ctx.stroke();
+    }
+  }
+}
+
+function avatarFace(ctx, avatar, color, look, blink) {
+  const { outline } = avatar;
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  polygon(ctx, outline.map(([x, y]) => [x + 2, y + 3]), INK);
+  polygon(ctx, outline, color, INK);
+  polygon(ctx, [[-20,-11],[-12,-21],[avatar.id === 'nib' ? -4 : 4,-24],[12,-20],[3,-16],[-10,-15]], '#fff3e94d');
+  const eyeHeight = blink ? 1.25 : 4.1;
+  ellipse(ctx, -2 + look * 2.5, -6, avatar.id === 'tab' ? 3.8 : 3.1, eyeHeight, INK);
+  ellipse(ctx, 9 + look * 2.0, -6, 2.9, eyeHeight, INK);
+  if (!blink) ellipse(ctx, 9.4 + look * 2.0, -7.2, 1.08, 1.1, '#fff6ef');
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(1, 3);
+  ctx.quadraticCurveTo(4.5, avatar.id === 'bean' ? 7.5 : 4, 9, 2.2);
+  ctx.stroke();
+  if (avatar.id === 'kite') polygon(ctx, [[-18,1],[-10,3],[-15,7]], '#fff5ec88');
+  if (avatar.id === 'nib') ellipse(ctx, -11, 1, 3, 1.5, '#873756a0');
+}
+
+export function drawPortrait(canvas, avatar) {
+  const ctx = canvas.getContext('2d');
+  ctx.translate(canvas.width / 2, canvas.height / 2 + 5);
+  ctx.scale(.67, .67);
+  avatarFace(ctx, avatar, avatar.color, 1, false);
+}
+
+function limb(ctx, start, bend, end, color) {
+  ctx.beginPath();
+  ctx.moveTo(...start);
+  ctx.quadraticCurveTo(...bend, ...end);
+  ctx.lineWidth = 5.8;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+}
+
+function fighter(ctx, player, seconds, isLocal, scale = 1) {
+  const { x, y, slot, aimX, aimY, shield, grounded } = player;
   const color = TEAM_COLORS[slot];
+  const avatar = AVATARS.find(choice => choice.id === player.avatar) ?? AVATARS[slot];
   const facing = aimX >= 0 ? 1 : -1;
-  const running = Math.min(1, Math.abs(player.vx) / 300);
-  const gait = Math.abs(player.vy) > 40 ? 3 : Math.sin(seconds * 22 + slot) * 6 * running;
+  const pace = Math.min(1, Math.abs(player.vx) / 270);
+  const gait = Math.sin(seconds * (12 + 9 * pace) + slot) * 8 * pace;
+  const airborne = grounded === false;
+  const sway = Math.sin(seconds * 3.5 + slot * 2) * 1.4;
+  const motionLean = Math.max(-.24, Math.min(.24, player.vx / 1600));
+  const stretch = airborne ? Math.min(.18, Math.abs(player.vy) / 2350) : 0;
   ctx.save();
   ctx.translate(x, y);
-  ctx.lineWidth = 1;
-  if (shield) {
-    ctx.beginPath();
-    ctx.arc(0, 0, 33 + Math.sin(seconds * 26) * 1.5, 0, TAU);
-    ctx.fillStyle = `${color}28`;
-    ctx.fill();
-    ctx.strokeStyle = `${color}e8`;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-  if (isLocal) {
-    shape(ctx, [[-5, -41], [5, -41], [0, -35]], '#fff0dc');
-  }
-  ctx.fillStyle = '#130d12ad';
-  ctx.beginPath();
-  ctx.ellipse(0, 21, 21, 3.5, 0, 0, TAU);
-  ctx.fill();
-  ctx.lineJoin = 'round';
+  ctx.scale(scale, scale);
   ctx.lineCap = 'round';
-  for (const side of [-1, 1]) {
-    ctx.strokeStyle = side === facing ? '#161218' : '#251c23';
-    ctx.lineWidth = 8;
+
+  if (shield) {
+    const radius = 38 + Math.sin(seconds * 24) * 2;
+    ellipse(ctx, 0, 0, radius, radius, `${color}34`);
+    ctx.strokeStyle = '#e8ffb9';
+    ctx.lineWidth = 2.3;
     ctx.beginPath();
-    ctx.moveTo(side * 6, 5);
-    ctx.lineTo(side * (7 + gait), 15 + side * gait / 3);
-    ctx.lineTo(side * (9 + gait) + 3 * facing, 19);
-    ctx.stroke();
-    ctx.strokeStyle = side === facing ? `${color}a0` : `${color}53`;
-    ctx.lineWidth = 2;
+    ctx.arc(0, 0, radius, .72, 3.42);
+    ctx.arc(0, 0, radius, 3.75, 6.61);
     ctx.stroke();
   }
+  if (!airborne) ellipse(ctx, 0, 22, 22, 3.3, '#110f1b8a');
+  for (const side of [-1, 1]) {
+    const kick = airborne ? -4 + side * (player.vy < 0 ? 2.5 : -2.5) : side * gait;
+    const foot = side * 8 + kick;
+    limb(ctx, [side * 8, 5], [side * 15 - gait * .25, 15 + kick], [foot, airborne ? 18 + kick * .6 : 21], color);
+    ellipse(ctx, foot + facing * 1.7, airborne ? 18 + kick * .6 : 21.5, 4.8, 2.5, color);
+  }
 
-  ctx.scale(facing, 1);
-  shape(ctx, [[-15, -11], [2, -13], [12, -5], [9, 5], [1, 10], [-10, 9], [-17, 3]], '#1a141a');
-  shape(ctx, [[-15, -10], [2, -12], [8, -7], [7, 0], [-12, 6], [-16, 0]], color);
-  shape(ctx, [[-17, -3], [-11, -6], [-11, 6], [-17, 9], [-21, 6], [-21, 0]], '#251c25');
-  shape(ctx, [[-12, -23], [3, -25], [13, -21], [17, -15], [15, -8], [9, -3], [-7, -6], [-15, -12]], '#17131c');
-  shape(ctx, [[-11, -23], [2, -24], [12, -21], [15, -17], [-1, -17], [-5, -11], [-14, -14]], color);
-  shape(ctx, [[-1, -15], [17, -15], [13, -9], [-4, -9]], '#191727');
-  shape(ctx, [[3, -14], [15, -14], [12, -11], [2, -11]], '#f8eee2');
-  ctx.fillStyle = '#fdf0e18c';
-  ctx.fillRect(-8, -21, 7, 1);
-  ctx.scale(facing, 1);
+  ctx.save();
+  ctx.translate(0, sway + (airborne ? -2 : 0));
+  ctx.rotate(motionLean + sway * .045);
+  ctx.scale(facing * (1 - stretch * .50), 1 + stretch);
+  avatarFace(ctx, avatar, color, 1 - Math.abs(aimY) * .45, seconds > 0 && (seconds + slot * 1.69) % 4.4 > 4.26);
+  ctx.restore();
 
-  ctx.translate(0, -4);
+  ctx.save();
+  ctx.translate(1, 1);
   ctx.rotate(Math.atan2(aimY, aimX));
-  shape(ctx, [[4, -5], [25, -5], [30, -3], [37, -3], [37, 3], [25, 3], [22, 6], [12, 6], [11, 10], [6, 10], [7, 4], [3, 2]], '#1c1822');
+  limb(ctx, [5, 7], [8, 15], [25, 5], color);
+  ctx.lineWidth = 2.4;
+  polygon(ctx, [[17,-5],[34,-5],[36,-3],[44,-3],[44,4],[36,4],[33,7],[22,7],[19,12],[14,10],[17,3]], '#382946', INK);
   ctx.fillStyle = color;
-  ctx.fillRect(12, -4, 12, 2);
-  ctx.fillRect(33, -2, 3, 1);
+  ctx.fillRect(23, -3, 9, 3);
+  ctx.fillStyle = '#fff0da';
+  ctx.fillRect(39, -1, 4, 1.5);
   ctx.restore();
 
   if (typeof player.hp === 'number') {
-    ctx.fillStyle = '#130e17';
-    ctx.fillRect(x - 19, y - 31, 38, 3);
+    ctx.fillStyle = '#151222c0';
+    ctx.fillRect(-20, -37, 40, 5);
     ctx.fillStyle = color;
-    ctx.fillRect(x - 19, y - 31, 38 * player.hp / player.maxHp, 2);
+    ctx.fillRect(-19, -36, 38 * (player.hp / player.maxHp), 3);
   }
+  if (isLocal) {
+    polygon(ctx, [[-5,-47],[5,-47],[0,-42]], '#f4ffdd');
+  }
+  ctx.restore();
 }
 
 function projectile(ctx, shot) {
@@ -215,34 +286,43 @@ function projectile(ctx, shot) {
   const color = TEAM_COLORS[shot.slot];
   ctx.save();
   ctx.lineCap = 'round';
-  const tail = ctx.createLinearGradient(shot.x - dx * 35, shot.y - dy * 35, shot.x, shot.y);
+  const tail = ctx.createLinearGradient(shot.x - dx * 42, shot.y - dy * 42, shot.x, shot.y);
   tail.addColorStop(0, `${color}00`);
   tail.addColorStop(1, color);
   ctx.strokeStyle = tail;
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 5.3;
   ctx.beginPath();
-  ctx.moveTo(shot.x - dx * 35, shot.y - dy * 35);
+  ctx.moveTo(shot.x - dx * 42, shot.y - dy * 42);
   ctx.lineTo(shot.x, shot.y);
   ctx.stroke();
-  ctx.fillStyle = '#fff5d9';
-  ctx.beginPath();
-  ctx.arc(shot.x, shot.y, 2.8, 0, TAU);
-  ctx.fill();
+  ellipse(ctx, shot.x, shot.y, 3.4, 3.4, '#fff3dc');
   ctx.restore();
 }
 
-function preview(arena, seconds) {
-  const [orange, teal] = arena.spawns.slice(2, 4);
-  const swing = Math.sin(seconds * 1.15);
-  const across = (seconds * 465) % Math.abs(teal.x - orange.x);
-  const players = [
-    { ...orange, x: orange.x - 13 + swing * 13, slot: 0, aimX: 1, aimY: -.06, vx: 0, vy: 0 },
-    { ...teal, x: teal.x + 13 - swing * 10, slot: 1, aimX: -1, aimY: -.15, vx: 0, vy: 0, shield: seconds % 4 > 3.3 },
-  ];
-  const shots = Math.abs(orange.x - teal.x) < 200 ? [] : [
-    { x: orange.x + 17 + across, y: orange.y - 16 - across * .045, slot: 0, vx: 1, vy: -.045 },
-    { x: teal.x - 17 - across * .6, y: teal.y - 10 - across * .055, slot: 1, vx: -1, vy: -.055 },
-  ];
+function preview(arena, seconds, avatar) {
+  const [left, right] = arena.spawns.slice(2, 4).sort((a, b) => a.x - b.x);
+  const players = [left, right].map((spawn, index) => {
+    const time = seconds > 0 ? (seconds + index * 1.86) % 4.7 : 1.6;
+    const jump = time > .68 && time < 1.66 ? Math.sin((time - .68) / .98 * Math.PI) : 0;
+    return {
+      x: spawn.x + Math.sin(seconds * 1.42 + index * Math.PI) * 15,
+      y: spawn.y - 65 * jump, slot: index, avatar: index ? 'tab' : avatar,
+      vx: Math.cos(seconds * 1.42 + index * Math.PI) * 36, vy: (time - 1.13) * jump * 390,
+      grounded: jump === 0, shield: index === 1 && time > 3.45 && time < 3.84,
+    };
+  });
+  const dx = players[1].x - players[0].x;
+  const dy = players[1].y - players[0].y;
+  const length = Math.hypot(dx, dy) || 1;
+  const shots = [];
+  for (const [index, player] of players.entries()) {
+    const direction = index ? -1 : 1;
+    player.aimX = dx / length * direction;
+    player.aimY = dy / length * direction;
+    const travel = seconds > 0 ? (seconds * 700 + 177 * index) % (length * 1.38) : length * (.45 - index * .07);
+    if (travel < 35 || travel > length - 35) continue;
+    shots.push({ x: player.x + player.aimX * travel, y: player.y + player.aimY * travel, slot: index, vx: player.aimX, vy: player.aimY });
+  }
   return { players, shots };
 }
 
@@ -258,8 +338,8 @@ export class ArenaRenderer {
     this.particles = [];
     this.frame = null;
     this.updated = 0;
+    this.born = performance.now();
     new ResizeObserver(() => this.resize()).observe(canvas);
-    backgroundImage.addEventListener('load', () => this.cache.delete('ember-docks'));
   }
 
   resize() {
@@ -274,11 +354,12 @@ export class ArenaRenderer {
       this.frame.round === state.round && this.frame.code === state.code && state.tick - this.frame.tick <= 8 ? this.frame : null;
     if (state && !REDUCED_MOTION.matches) {
       for (const event of state.events) {
-        const count = event.type === 'out' ? 23 : event.type === 'shoot' ? 5 : 10;
+        const count = event.type === 'out' ? 26 : event.type === 'shoot' ? 6 : 13;
+        const born = performance.now();
         for (let i = 0; i < count; i++) {
           const angle = event.type === 'shoot' ? event.angle + (Math.random() - .5) * 1.0 : Math.random() * TAU;
-          const speed = 30 + Math.random() * 200;
-          this.particles.push({ ...event, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, born: performance.now(), life: 160 + Math.random() * 280 });
+          const speed = 30 + Math.random() * 205;
+          this.particles.push({ ...event, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, born, life: 150 + Math.random() * 310 });
         }
       }
       if (this.particles.length > 240) this.particles.splice(0, this.particles.length - 240);
@@ -287,48 +368,56 @@ export class ArenaRenderer {
     this.updated = performance.now();
   }
 
-  draw(arena, now, localId, cursor) {
+  draw(arena, now, localId, cursor, avatar) {
     const ctx = this.ctx;
-    const seconds = REDUCED_MOTION.matches ? 0 : now / 1000;
+    const seconds = REDUCED_MOTION.matches ? 0 : (now - this.born) / 1000;
+    const view = this.frame;
+    const demo = !view || view.phase === 'lobby';
+    const previous = this.previous;
+    const elapsed = previous ? (view.tick - previous.tick) * 1000 / TICK_RATE : 1;
+    const amount = Math.min(1, Math.max(0, (now - this.updated) / Math.max(elapsed, 1)));
+    const arenaTick = demo ? seconds * TICK_RATE : previous ? previous.arenaTick + (view.arenaTick - previous.arenaTick) * amount : view.arenaTick;
+    const pads = arenaPlatforms(arena, arenaTick);
+
     ctx.setTransform(this.canvas.width / WIDTH, 0, 0, this.canvas.height / HEIGHT, 0, 0);
-    if (!this.cache.has(arena.id)) this.cache.set(arena.id, scenery(arena));
+    if (!this.cache.has(arena.id)) this.cache.set(arena.id, background(arena));
     ctx.drawImage(this.cache.get(arena.id), 0, 0);
     ctx.fillStyle = arena.palette.light;
-    for (let i = 0; i < 23; i++) {
-      const x = (noise(i) * WIDTH + seconds * (5 + noise(i + 90) * 12)) % WIDTH;
-      const y = 33 + noise(i + 55) * 474 + Math.sin(i + seconds * .72) * 12;
-      ctx.globalAlpha = .14 + noise(i + 47) * .36;
-      ctx.fillRect(x, y, 1 + noise(i + 68) * 2, 1.5);
+    for (let index = 0; index < 20; index++) {
+      const x = (noise(index) * WIDTH + seconds * (4 + noise(index + 90) * 8)) % WIDTH;
+      const y = 40 + noise(index + 55) * 507 + Math.sin(index + seconds * .85) * 16;
+      ctx.globalAlpha = .11 + noise(index + 47) * .38;
+      ctx.fillRect(x, y, 1.1 + noise(index + 68) * 2.1, 1.4);
     }
     ctx.globalAlpha = 1;
 
-    const view = this.frame;
-    if (!view || view.phase === 'lobby') {
-      const { players, shots } = preview(arena, seconds);
+    for (const [index, pad] of pads.entries()) fixtures(ctx, pad, arena.platforms[index], arena.palette);
+    for (const pad of pads) drawPlatform(ctx, pad, arena.palette);
+    if (demo) {
+      const { players, shots } = preview(arena, seconds, avatar);
       for (const shot of shots) projectile(ctx, shot);
-      for (const player of players) fighter(ctx, player, seconds, false);
+      for (const player of players) fighter(ctx, player, seconds, false, 1.17);
       return;
     }
-    const amount = Math.min(1, Math.max(0, (now - this.updated) / (50 * ((view.tick - (this.previous?.tick ?? view.tick)) / 3 || 1))));
-    const lastShots = new Map(this.previous?.bullets.map(shot => [shot.id, shot]));
+
+    const lastShots = new Map(previous?.bullets.map(shot => [shot.id, shot]));
     for (const shot of view.bullets) projectile(ctx, interp(lastShots.get(shot.id), shot, amount));
     for (const player of view.players) {
-      if (player.alive) fighter(ctx, interp(this.previous?.players.find(old => old.id === player.id), player, amount), seconds, player.id === localId);
+      if (player.alive) fighter(ctx, interp(previous?.players.find(old => old.id === player.id), player, amount), seconds, player.id === localId);
     }
-
     this.particles = this.particles.filter(particle => now - particle.born < particle.life);
     for (const particle of this.particles) {
       const age = Math.max(0, now - particle.born);
       const travel = age / 1000;
       const x = particle.x + particle.vx * travel;
-      const y = particle.y + particle.vy * travel + 200 * travel * travel;
+      const y = particle.y + particle.vy * travel + 140 * travel * travel;
       ctx.globalAlpha = 1 - age / particle.life;
-      ctx.fillStyle = particle.type === 'blocked' ? '#edfff6' : TEAM_COLORS[particle.slot];
-      ctx.fillRect(x, y, 3, 2);
+      const flash = particle.type === 'blocked' || particle.type === 'deflect' || particle.type === 'spring';
+      polygon(ctx, [[x-4,y],[x,y-4],[x+4,y],[x,y+3]], flash ? arena.palette.accent : TEAM_COLORS[particle.slot]);
     }
     ctx.globalAlpha = 1;
     if (cursor && view.phase === 'fight') {
-      ctx.strokeStyle = '#fff2dfbb';
+      ctx.strokeStyle = '#fff2dfb8';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.arc(cursor.x, cursor.y, 7, 0, TAU);

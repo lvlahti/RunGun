@@ -1,5 +1,5 @@
-import { ARENAS, CARDS, HEIGHT, MIN_PLAYERS, TEAM_COLORS, WIDTH } from './content.js';
-import { ArenaRenderer } from './renderer.js';
+import { ARENAS, AVATARS, CARDS, HEIGHT, MIN_PLAYERS, TEAM_COLORS, WIDTH } from './content.js';
+import { ArenaRenderer, drawPortrait } from './renderer.js';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('arena');
@@ -35,6 +35,7 @@ let aimTouch;
 let sentInput;
 let audio;
 let sound = readStored('rungun-sound') !== 'off';
+let fighterChoice = AVATARS.find(avatar => avatar.id === readStored('rungun-avatar'))?.id ?? AVATARS[0].id;
 
 function readStored(key, perTab = false) {
   try { return (perTab ? sessionStorage : localStorage).getItem(key); } catch { return null; }
@@ -162,6 +163,10 @@ function acceptState(message) {
   if (old?.phase !== state.phase) {
     selectedCard = undefined;
     if (state.phase !== 'fight') releaseControls();
+    if (state.phase === 'countdown' && old?.phase === 'lobby') {
+      banner();
+      byId('copy-code').firstChild.textContent = 'Copy invite link ';
+    }
     if (state.phase === 'fight' || state.phase === 'finished') playTone(state.phase, .8);
   }
   if (state.round !== old?.round) {
@@ -179,7 +184,7 @@ function activeArena() {
 }
 
 function updateRoster(players, inLobby, hostId) {
-  const signature = JSON.stringify([inLobby, hostId, players.map(player => [player.id, player.name, player.slot, player.connected, player.wins, player.cards])]);
+  const signature = JSON.stringify([inLobby, hostId, players.map(player => [player.id, player.name, player.slot, player.avatar, player.connected, player.wins, player.cards])]);
   if (signature === rosterKey) return;
   rosterKey = signature;
   roster.replaceChildren(...players.map(player => {
@@ -193,6 +198,7 @@ function updateRoster(players, inLobby, hostId) {
     element.dataset.you = isYou;
     element.style.setProperty('--skin', TEAM_COLORS[player.slot]);
     color.className = 'skin';
+    color.dataset.avatar = player.avatar;
     color.setAttribute('aria-hidden', 'true');
     name.className = 'callsign';
     name.textContent = player.name;
@@ -407,7 +413,7 @@ byId('enter-room').addEventListener('submit', event => {
   unlockAudio();
   banner();
   writeStored('rungun-name', name);
-  if (send({ type, name, code, arenaId: activeArena().id })) {
+  if (send({ type, name, code, arenaId: activeArena().id, avatar: fighterChoice })) {
     pending = type;
     syncUI();
   }
@@ -527,7 +533,8 @@ function playTone(kind, strength) {
   if (!sound || audio?.state !== 'running') return;
   const [start, end, duration, wave] = {
     shoot: [183, 54, .08, 'triangle'], impact: [136, 77, .05, 'square'], blocked: [650, 370, .13, 'sine'],
-    shield: [310, 540, .12, 'sine'], out: [260, 50, .22, 'triangle'], fight: [280, 580, .20, 'triangle'], finished: [330, 660, .46, 'sine'],
+    shield: [310, 540, .12, 'sine'], deflect: [450, 1090, .16, 'triangle'], spring: [190, 532, .22, 'sine'],
+    out: [260, 50, .22, 'triangle'], fight: [280, 580, .20, 'triangle'], finished: [330, 660, .46, 'sine'],
   }[kind] ?? [230, 110, .07, 'sine'];
   const now = audio.currentTime;
   const oscillator = audio.createOscillator();
@@ -557,13 +564,39 @@ byId('sound').addEventListener('click', () => {
 });
 
 function render(time) {
-  renderer.draw(activeArena(), time, session?.playerId, cursor);
+  renderer.draw(activeArena(), time, session?.playerId, cursor, fighterChoice);
   requestAnimationFrame(render);
+}
+
+function mountFighterPicker() {
+  const options = byId('avatar-options');
+  const buttons = AVATARS.map(avatar => {
+    const button = document.createElement('button');
+    const portrait = document.createElement('canvas');
+    const label = document.createElement('span');
+    button.type = 'button';
+    button.className = 'avatar-option';
+    button.setAttribute('aria-pressed', String(avatar.id === fighterChoice));
+    portrait.width = 46;
+    portrait.height = 37;
+    portrait.setAttribute('aria-hidden', 'true');
+    drawPortrait(portrait, avatar);
+    label.textContent = avatar.name;
+    button.append(portrait, label);
+    button.addEventListener('click', () => {
+      fighterChoice = avatar.id;
+      writeStored('rungun-avatar', fighterChoice);
+      for (const choice of buttons) choice.setAttribute('aria-pressed', String(choice === button));
+    });
+    return button;
+  });
+  options.replaceChildren(...buttons);
 }
 
 callsign.value = readStored('rungun-name') ?? '';
 invite.value = session?.code ?? inviteCode;
 document.body.dataset.touch = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
+mountFighterPicker();
 updateSound();
 connect();
 setInterval(pushInput, 1000 / 30);

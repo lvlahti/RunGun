@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141211">
+  <meta name="theme-color" content="#f8f5ef">
   <meta name="description" content="RunGun is a self-hosted multiplayer arena shooter. Create a private room, invite friends, and draft upgrades between rounds.">
   <title>RunGun — Online Arena</title>
   <link rel="icon" href="/rungun.png" type="image/png">
@@ -31,7 +31,7 @@
         <p class="eyebrow"><span aria-hidden="true"></span> ONLINE ARENA SHOOTER</p>
         <h1>RUN<span>/</span>GUN</h1>
       </div>
-      <p class="intro">Duel across shifting arenas. Draft upgrades between rounds and make the next fight yours.</p>
+      <p class="intro">Pick a fighter and duel across moving platforms. Draft an upgrade after a lost round.</p>
     </header>
 
     <div class="play-grid">
@@ -40,7 +40,7 @@
           <div class="stage-mode"><span class="target-icon" aria-hidden="true"></span><span id="stage-mode">Arena preview</span></div>
           <div id="map-nav" class="map-nav">
             <button id="map-prev" type="button" aria-label="Previous arena">‹</button>
-            <span id="map-index" aria-live="polite">01 / 03</span>
+            <span id="map-index" aria-live="polite">01 / 04</span>
             <button id="map-next" type="button" aria-label="Next arena">›</button>
           </div>
           <div id="round-clock" class="round-clock" hidden></div>
@@ -48,8 +48,8 @@
         <div class="viewport">
           <canvas id="arena" width="1152" height="648" aria-label="RunGun arena" tabindex="0"></canvas>
           <div id="map-caption" class="map-caption">
-            <p id="map-region">Freight basin</p>
-            <h2 id="map-name">Ember Docks</h2>
+            <p id="map-region">Tethered platforms</p>
+            <h2 id="map-name">Kite Lanes</h2>
           </div>
           <div id="overlay" class="overlay" hidden>
             <p id="overlay-kicker"></p>
@@ -78,6 +78,10 @@
           <form id="enter-room">
             <label for="callsign">Your callsign</label>
             <input id="callsign" name="callsign" placeholder="Enter your name" maxlength="20" autocomplete="nickname" required>
+            <fieldset class="avatar-picker">
+              <legend>Choose fighter</legend>
+              <div id="avatar-options" class="avatar-options"></div>
+            </fieldset>
             <button id="create" class="primary" type="submit" value="create" disabled>Create room <span aria-hidden="true">↗</span></button>
             <div class="divider"><span>or join with a code</span></div>
             <div class="join-row">

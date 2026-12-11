@@ -1,10 +1,10 @@
-import { ARENAS, BASE_STATS, CARDS, HEIGHT, MAX_PLAYERS, MIN_PLAYERS, STAT_LIMITS, WIDTH, WIN_TARGETS } from '../public/content.js';
+import { ARENAS, AVATARS, BASE_STATS, CARDS, HEIGHT, MAX_PLAYERS, MIN_PLAYERS, STAT_LIMITS, TICK_RATE, WIDTH, WIN_TARGETS, arenaPlatforms } from '../public/content.js';
 import { clamp, movePlayer, traceBullet } from './physics.js';
 
-export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
 const TIMING = { countdown: 2, fight: 60, result: 2, draft: 14 };
 const BASE_AMMO = BASE_STATS.ammo;
+const DEFLECT_WINDOW = .145;
 
 function emptyInput(aimX = 1) {
   return { left: false, right: false, jump: false, shoot: false, shield: false, reload: false, aimX, aimY: 0 };
@@ -42,6 +42,7 @@ export class Room {
     this.deadline = 0;
     this.round = 0;
     this.arenaIndex = 0;
+    this.arenaTick = 0;
     this.rotationStart = 0;
     this.bullets = [];
     this.bulletId = 0;
@@ -52,12 +53,13 @@ export class Room {
 
   get arena() { return ARENAS[this.arenaIndex]; }
 
-  addPlayer(id, name) {
+  addPlayer(id, name, avatarId) {
     if (this.phase !== 'lobby' || this.players.size >= MAX_PLAYERS) return false;
     const occupied = new Set([...this.players.values()].map(player => player.slot));
     let slot = 0;
     while (occupied.has(slot)) slot++;
-    this.players.set(id, { id, name, slot, connected: true, wins: 0, cards: [], alive: false, stats: { ...BASE_STATS } });
+    const avatar = AVATARS.find(option => option.id === avatarId)?.id ?? AVATARS[slot].id;
+    this.players.set(id, { id, name, slot, avatar, connected: true, wins: 0, cards: [], alive: false, stats: { ...BASE_STATS } });
     this.hostId ??= id;
     return true;
   }
@@ -107,6 +109,7 @@ export class Room {
     if (id !== this.hostId || this.phase !== 'finished') return false;
     this.round = 0;
     this.arenaIndex = this.rotationStart;
+    this.arenaTick = 0;
     this.result = null;
     this.bullets = [];
     this.offers.clear();
@@ -128,6 +131,8 @@ export class Room {
   beginRound() {
     this.round++;
     this.arenaIndex = (this.rotationStart + this.round - 1) % ARENAS.length;
+    this.arenaTick = 0;
+    this.platforms = arenaPlatforms(this.arena, this.arenaTick);
     this.result = null;
     this.bullets = [];
     this.offers.clear();
@@ -136,8 +141,8 @@ export class Room {
       const spawn = this.arena.spawns[(index + this.round - 1) % players.length];
       const stats = buildStats(player.cards);
       Object.assign(player, spawn, {
-        vx: 0, vy: 0, alive: true, hp: stats.health, ammo: stats.ammo, stats,
-        grounded: true, jumped: false, coyote: 0, shield: 0, shieldCooldown: 0,
+        vx: 0, vy: 0, knockX: 0, alive: true, hp: stats.health, ammo: stats.ammo, stats,
+        grounded: true, support: -1, jumped: false, coyote: 0, shield: 0, shieldCooldown: 0,
         cooldown: 0, reloading: 0,
       });
       resetActions(player, spawn.x < WIDTH / 2 ? 1 : -1);
@@ -195,20 +200,20 @@ export class Room {
     const y = player.y - 5;
     player.ammo--;
     player.cooldown = stats.shotDelay;
-    player.vx -= input.aimX * 32;
+    player.knockX = clamp(player.knockX - input.aimX * 93, -460, 460);
     for (let index = 0; index < stats.pellets; index++) {
       const angle = aim + (index - (stats.pellets - 1) / 2) * 0.16;
       this.bullets.push({
         id: ++this.bulletId, owner: player.id, slot: player.slot, x, y,
         vx: Math.cos(angle) * stats.bulletSpeed, vy: Math.sin(angle) * stats.bulletSpeed,
-        damage: stats.damage, knockback: stats.recoil, bounces: stats.bounce,
+        damage: stats.damage, knockback: stats.recoil, bounces: stats.bounce, deflections: 0,
         radius: 3, life: 1.65,
       });
     }
     this.events.push({ type: 'shoot', slot: player.slot, x: x + input.aimX * 33, y: y + input.aimY * 33, angle: aim });
   }
 
-  stepPlayer(player) {
+  stepPlayer(player, previousPlatforms) {
     if (!player.alive) return;
     player.shield = Math.max(0, player.shield - DT);
     player.shieldCooldown = Math.max(0, player.shieldCooldown - DT);
@@ -227,10 +232,11 @@ export class Room {
       player.reloading = player.stats.reload;
     }
     player.reloadQueued = false;
-    if (!movePlayer(player, this.arena.platforms, DT)) {
+    if (!movePlayer(player, this.platforms, previousPlatforms, DT)) {
       this.eliminate(player);
       return;
     }
+    if (player.springing) this.events.push({ type: 'spring', slot: player.slot, x: player.x, y: player.y + 18 });
     if ((player.input.shoot || player.shootQueued) && player.cooldown === 0 && player.ammo > 0 && player.reloading === 0) this.shoot(player);
     player.shootQueued = false;
   }
@@ -244,25 +250,34 @@ export class Room {
   stepBullet(bullet) {
     const dx = bullet.vx * DT;
     const dy = bullet.vy * DT;
-    const hit = traceBullet(bullet, this.players.values(), this.arena.platforms, dx, dy);
+    const hit = traceBullet(bullet, this.players.values(), this.platforms, dx, dy);
     bullet.x += dx * (hit?.t ?? 1);
     bullet.y += dy * (hit?.t ?? 1);
     if (hit) {
       const player = hit.player;
       const blocked = player?.shield > 0;
-      this.events.push({ type: blocked ? 'blocked' : 'impact', slot: bullet.slot, x: bullet.x, y: bullet.y });
+      const deflect = blocked && player.stats.shieldTime - player.shield <= DEFLECT_WINDOW && bullet.deflections < 2 && (hit.nx || hit.ny);
+      this.events.push({ type: deflect ? 'deflect' : blocked ? 'blocked' : 'impact', slot: blocked ? player.slot : bullet.slot, x: bullet.x, y: bullet.y });
       if (player && !blocked) {
         player.hp = Math.max(0, player.hp - bullet.damage);
-        player.vx += Math.sign(bullet.vx) * bullet.knockback;
-        player.vy -= bullet.knockback * 0.35;
+        player.knockX = clamp(player.knockX + Math.sign(bullet.vx) * bullet.knockback, -620, 620);
+        player.vy -= bullet.knockback * .55;
         if (player.hp === 0) this.eliminate(player);
       }
-      if (player || bullet.bounces === 0 || (!hit.nx && !hit.ny)) return false;
+      if (deflect) {
+        bullet.owner = player.id;
+        bullet.slot = player.slot;
+        bullet.deflections++;
+        bullet.damage *= .8;
+        bullet.knockback *= .9;
+      } else {
+        if (player || bullet.bounces === 0 || (!hit.nx && !hit.ny)) return false;
+        bullet.bounces--;
+      }
       if (hit.nx) bullet.vx *= -1;
       if (hit.ny) bullet.vy *= -1;
       bullet.x += hit.nx * 0.1;
       bullet.y += hit.ny * 0.1;
-      bullet.bounces--;
     }
     bullet.life -= DT;
     return bullet.life > 0 && bullet.x > -20 && bullet.x < WIDTH + 20 && bullet.y > -20 && bullet.y < HEIGHT + 30;
@@ -272,7 +287,9 @@ export class Room {
     this.tick++;
     if (this.phase === 'countdown' && this.tick >= this.deadline) this.setPhase('fight');
     if (this.phase === 'fight') {
-      for (const player of this.players.values()) this.stepPlayer(player);
+      const previousPlatforms = this.platforms;
+      this.platforms = arenaPlatforms(this.arena, ++this.arenaTick);
+      for (const player of this.players.values()) this.stepPlayer(player, previousPlatforms);
       this.bullets = this.bullets.filter(bullet => this.stepBullet(bullet));
       const survivors = [...this.players.values()].filter(player => player.alive);
       if (survivors.length < 2) this.endRound(survivors[0]);
@@ -304,11 +321,11 @@ export class Room {
     return {
       type: 'state', code: this.code, hostId: this.hostId, phase: this.phase,
       tick: this.tick, round: this.round, remaining: Math.max(0, this.deadline - this.tick) / TICK_RATE,
-      arenaId: this.arena.id, target: this.target, result: this.result,
+      arenaId: this.arena.id, arenaTick: this.arenaTick, target: this.target, result: this.result,
       players: [...this.players.values()].map(player => ({
-        id: player.id, name: player.name, slot: player.slot, connected: player.connected,
+        id: player.id, name: player.name, slot: player.slot, avatar: player.avatar, connected: player.connected,
         wins: player.wins, cards: player.cards, alive: player.alive,
-        x: player.x, y: player.y, vx: player.vx, vy: player.vy,
+        x: player.x, y: player.y, vx: player.vx === undefined ? undefined : player.vx + player.knockX, vy: player.vy, grounded: player.grounded,
         aimX: player.input?.aimX, aimY: player.input?.aimY, shield: player.shield > 0,
         shieldCharge: 1 - (player.shieldCooldown ?? 0) / player.stats.shieldDelay,
         reload: (player.reloading ?? 0) / player.stats.reload,

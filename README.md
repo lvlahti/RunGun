@@ -1,6 +1,6 @@
 # RunGun
 
-RunGun is a self-hosted browser arena shooter for 2–4 friends. Create a room, share its invite link, and play a free-for-all across three rotating arenas. The first player to win the configured number of rounds wins the match. Players who lose a round choose an upgrade for the rest of the match.
+RunGun is a self-hosted browser arena shooter for 2–4 friends. Choose a fighter, create a room, and share its invite link. Four rotating arenas feature tethered platforms, lifts, spring pads and cover. The first player to win the configured number of rounds wins the match. Players who lose a round choose an upgrade for the rest of the match.
 
 ## Run with Docker
 
@@ -51,7 +51,7 @@ Use the real domain in both files, then rerun `docker compose up -d --build --wa
 | Shield | Right click or K | Shield |
 | Reload early | R | Reload |
 
-Survive to win the round. If 60 seconds elapse with multiple survivors, the highest remaining percentage of health wins. Ties award no point. Between rounds, eligible players have 14 seconds to pick from their own offers. The first option is applied at the deadline when a player hasn't picked. The host chooses the starting arena and a match target of 3, 5, or 7 wins.
+Survive to win the round. A shield reflects weaker projectiles during its first 145 milliseconds and absorbs incoming shots for the rest of its activation. Landing on a spring pad throws your fighter upward. If 60 seconds elapse with multiple survivors, the highest remaining percentage of health wins. Ties award no point. Between rounds, eligible players have 14 seconds to pick from their own offers. The first option is applied at the deadline when a player hasn't picked. The host chooses the starting arena and a match target of 3, 5, or 7 wins.
 
 A dropped seat is reserved for 20 seconds after the server detects the disconnect. The same tab can reconnect or refresh during that window. Closing the last seat releases the room. A player alone after their opponents leave wins by forfeit.
 
@@ -69,13 +69,13 @@ Open `http://localhost:3000` in two browser tabs with different callsigns. `npm 
 
 | Change | File |
 | --- | --- |
-| Arena layouts, character colors, spawn positions, cards, starting stats and caps | [`public/content.js`](public/content.js) |
+| Arena layouts, platform motion, fighter silhouettes, spawn positions, cards, starting stats and caps | [`public/content.js`](public/content.js) |
 | Movement, gravity, and collision | [`src/physics.js`](src/physics.js) |
 | Combat, match progression, drafting, and timing | [`src/game.js`](src/game.js) |
 | Room lifecycle, validation, WebSocket protocol, and hosting | [`src/server.js`](src/server.js) |
 | Art and particle drawing, interface, controls, and sound | [`public/renderer.js`](public/renderer.js), [`public/client.js`](public/client.js), [`public/styles.css`](public/styles.css) |
 
-To add an arena, give it a unique ID, palette, platform rectangles, and four spawn positions above reachable platforms. Coordinates use a 1152 × 648 field, with Y increasing downwards. `oneWay` permits players to jump through a platform from below. To add a card, give it a key, display text, and a set of `add` or `multiply` stat changes. `maxCopies` sets the per-match limit for that card. Run the tests after editing content.
+To add an arena, give it a unique ID, palette, platform rectangles, and four spawn positions above reachable static platforms. Coordinates use a 1152 × 648 field, with Y increasing downwards. `oneWay` permits players to jump through a platform from below. Set `motion` on a one-way platform, using `x` and `y` amplitudes in pixels, `period` in seconds, and optional `phase` in radians. `tether` places its visible anchor and `spring` sets its launch speed. The server calculates motion and carries riders with the platform. To add a card, give it a key, display text, and a set of `add` or `multiply` stat changes. `maxCopies` sets the per-match limit for that card. Run the tests after editing content.
 
 The Node server simulates movement, impacts, damage, score and drafts at 60 ticks per second. Players send control inputs over a same-origin WebSocket and receive 20 snapshots per second during play. The browser interpolates between snapshots and draws the arena with Canvas 2D. The single runtime package is [ws](https://www.npmjs.com/package/ws), which is MIT licensed.
 
@@ -89,4 +89,4 @@ RunGun is an original implementation of the platform-duel and between-round upgr
 | [RoundsWithFriends](https://github.com/olavim/RoundsWithFriends) | Multiplayer extension for installed ROUNDS. It requires BepInEx, UnboundLib 2.11.0 or later, and the game's Unity and Photon assemblies. [Project file](https://github.com/olavim/RoundsWithFriends/blob/main/RoundsWithFriends/RoundsWithFriends.csproj) | [GNU GPL v3](https://github.com/olavim/RoundsWithFriends/blob/main/LICENSE) |
 | [ROUNDS.py](https://github.com/Scyye/ROUNDS.py) | Python card-mod generator with a .NET 6 build step. It produces Thunderstore mod packages for installed ROUNDS. [Usage documentation](https://github.com/Scyye/ROUNDS.py#how-to-use) | No standalone license identified in the reviewed repository. |
 
-An authorized browser port would require the Unity source project, target-compatible dependencies, and distribution rights for the game and its assets. The three references supply modding tools for an existing installation. RunGun uses original code and assets under the repository's [MIT license](LICENSE). The Ember Docks background was generated for RunGun as an industrial desert freight basin at amber dusk.
+An authorized browser port would require the Unity source project, target-compatible dependencies, and distribution rights for the game and its assets. The three references supply modding tools for an existing installation. RunGun uses original code and assets under the repository's [MIT license](LICENSE).

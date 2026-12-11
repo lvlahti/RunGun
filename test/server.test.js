@@ -77,20 +77,22 @@ test('networked players can fight, draft a private card, rotate arenas, forfeit 
   const alpha = await connect();
   const bravo = await connect();
   const outsider = await connect();
-  alpha.send({ type: 'create', name: 'Alpha' });
+  alpha.send({ type: 'create', name: 'Alpha', avatar: 'nib' });
   const host = await alpha.type('joined');
   assert.match(host.code, /^[A-HJ-NP-Z2-9]{6}$/);
   assert.equal((await alpha.state(state => state.players.length === 1)).hostId, host.playerId);
   alpha.send({ type: 'start' });
   await alpha.error('start_unavailable');
-  bravo.send({ type: 'join', code: host.code.toLowerCase(), name: 'Bravo' });
+  bravo.send({ type: 'join', code: host.code.toLowerCase(), name: 'Bravo', avatar: 'tab' });
   const guest = await bravo.type('joined');
   assert.notEqual(guest.token, host.token);
-  await alpha.state(state => state.players.length === 2);
-  bravo.send({ type: 'configure', target: 3, arenaId: 'night-circuit' });
+  const joined = await alpha.state(state => state.players.length === 2);
+  assert.equal(joined.players.find(player => player.id === host.playerId).avatar, 'nib');
+  assert.equal(joined.players.find(player => player.id === guest.playerId).avatar, 'tab');
+  bravo.send({ type: 'configure', target: 3, arenaId: 'kite-lanes' });
   await bravo.error('settings_unavailable');
-  alpha.send({ type: 'configure', target: 3, arenaId: 'night-circuit' });
-  await bravo.state(state => state.target === 3 && state.arenaId === 'night-circuit');
+  alpha.send({ type: 'configure', target: 3, arenaId: 'kite-lanes' });
+  await bravo.state(state => state.target === 3 && state.arenaId === 'kite-lanes');
   const stale = bravo.count();
   bravo.send({ type: 'start' });
   await bravo.error('start_unavailable', stale);
@@ -114,7 +116,8 @@ test('networked players can fight, draft a private card, rotate arenas, forfeit 
   const choice = eliminated.draft[0];
   bravo.send({ type: 'pick', card: choice });
   const next = await alpha.state(state => state.round === 2 && state.phase === 'fight');
-  assert.equal(next.arenaId, 'saltworks');
+  assert.equal(next.arenaId, 'loopwell');
+  assert.ok(next.arenaTick > 0);
   assert.deepEqual(next.players.find(player => player.id === guest.playerId).cards, [choice]);
   bravo.send({ type: 'leave' });
   await bravo.type('left');
@@ -175,7 +178,7 @@ test('four seats share the same match while each player gets their own draft', a
   const offers = await Promise.all(seated.map(client => client.state(state => state.phase === 'draft' && state.draft.length === 3)));
   for (const [index, client] of seated.entries()) client.send({ type: 'pick', card: offers[index].draft[0] });
   const secondRound = await host.state(state => state.round === 2 && state.phase === 'fight');
-  assert.equal(secondRound.arenaId, 'night-circuit');
+  assert.equal(secondRound.arenaId, 'loopwell');
   for (const [index, player] of fourth.players.entries()) {
     assert.deepEqual(secondRound.players.find(next => next.id === player.id).cards, [offers[index].draft[0]]);
   }
