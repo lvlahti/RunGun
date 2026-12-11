@@ -1,137 +1,14 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f8f5ef">
-  <meta name="description" content="RunGun is a self-hosted multiplayer arena shooter. Create a private room, invite friends, and draft upgrades between rounds.">
-  <title>RunGun — Online Arena</title>
-  <link rel="icon" href="/rungun.png" type="image/png">
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/client.js" type="module"></script>
-</head>
-<body data-view="welcome">
-  <header class="topbar">
-    <div class="wrap topbar-inner">
-      <div class="brand" aria-label="RunGun Arena">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="brand-name">RUN<span>/</span>GUN</span>
-        <span class="brand-section">ARENA</span>
-      </div>
-      <div class="connection">
-        <span id="status" class="status" data-state="connecting" role="status">Connecting</span>
-        <button id="sound" class="top-action" type="button" aria-pressed="true" aria-label="Sound on" title="Toggle sound"><span aria-hidden="true">♪</span><span id="sound-text">Sound on</span></button>
-      </div>
-    </div>
-  </header>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Roundshot — Online PvP</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#10131c;color:#e9ecf5;font-family:system-ui,-apple-system,Segoe UI,sans-serif}body{display:flex;flex-direction:column;align-items:center}header{width:min(100%,1400px);display:flex;align-items:center;justify-content:space-between;padding:13px 22px;gap:12px;flex:none}.brand{font-weight:900;letter-spacing:.17em;font-size:19px}.brand i{display:inline-block;width:12px;height:12px;border-radius:50%;background:#ffc45b;margin-right:9px;box-shadow:0 0 20px #ffc45b70}.sub{font-size:10px;color:#8b95a9;letter-spacing:.17em;text-transform:uppercase;margin-top:4px}.tools{display:flex;gap:7px;align-items:center}button{background:#1c2332;color:#dfe5f0;border:1px solid #343f54;border-radius:8px;padding:8px 12px;font:600 12px system-ui;cursor:pointer;white-space:nowrap}button:hover{background:#303b50}button:focus-visible{outline:2px solid #ffc45b}.stage{position:relative;min-height:0;flex:1;width:100%;display:flex;align-items:center;justify-content:center;padding:0 12px}canvas{display:block;max-width:100%;max-height:100%;border-radius:12px;box-shadow:0 0 0 1px #ffffff16,0 16px 60px #0007;cursor:none;touch-action:none;outline:none}footer{width:min(100%,1400px);display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 22px;color:#8995ab;font-size:11px;flex:none;flex-wrap:wrap}kbd{font:600 11px system-ui;color:#e1e5ef;border:1px solid #3a455a;border-radius:4px;padding:2px 6px;margin:0 3px;background:#1c2332}.controls{display:flex;gap:12px;flex-wrap:wrap}.status{color:#ffc45b;font-size:10px;letter-spacing:.13em}@media(max-width:660px){header,footer{padding:8px}.brand{font-size:14px}.sub{display:none}button{padding:6px;font-size:10px}.controls{gap:4px}footer{font-size:9px}}
 
-  <main class="wrap">
-    <header class="masthead">
-      <div>
-        <p class="eyebrow"><span aria-hidden="true"></span> ONLINE ARENA SHOOTER</p>
-        <h1>RUN<span>/</span>GUN</h1>
-      </div>
-      <p class="intro">Pick a fighter and duel across moving platforms. Draft an upgrade after a lost round.</p>
-    </header>
+body{display:block}.stage{position:fixed;inset:0;padding:0;width:100%;height:100%;z-index:0}canvas#game{width:100%;height:100%;max-width:none;max-height:none;border-radius:0;box-shadow:none}header{position:fixed;z-index:2;top:8px;left:50%;transform:translateX(-50%);width:auto;max-width:98vw;padding:7px 10px;background:#101722d9;border:1px solid #ffffff16;border-radius:12px;backdrop-filter:blur(12px)}header>div:first-child{display:none}.tools{flex-wrap:wrap;justify-content:center}footer{position:fixed;z-index:2;bottom:8px;left:50%;transform:translateX(-50%);width:auto;max-width:98vw;padding:7px 12px;border:1px solid #ffffff12;background:#101722d9;border-radius:10px;pointer-events:none;white-space:nowrap}.status{display:none}.controls{justify-content:center}button{transition:background .15s,transform .15s}button:active{transform:scale(.97)}
+#custom{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:#090e18b8;backdrop-filter:blur(12px);padding:18px;overflow:auto}#custom[hidden]{display:none}.editor{width:min(870px,100%);max-height:100%;overflow:auto;background:#141c2a;border:1px solid #354154;border-radius:24px;padding:24px;box-shadow:0 26px 100px #0008}.editor h1{font-size:clamp(22px,4vw,32px);margin:4px 0 6px;letter-spacing:-.04em}.eyebrow{color:#ffc45b;font-size:10px;font-weight:800;letter-spacing:.22em}.editor p{color:#a3afc3;font-size:13px;margin:0 0 16px}.editgrid{display:grid;grid-template-columns:minmax(180px,1fr) minmax(240px,1.3fr);gap:20px}.previewpane{background:radial-gradient(ellipse at 50% 35%,#334255,#0e1522 75%);border:1px solid #2b384a;border-radius:16px;display:flex;align-items:center;flex-direction:column;justify-content:center;min-height:260px;padding:12px}.previewpane canvas{width:min(240px,100%);height:auto;max-height:none;box-shadow:none;cursor:default}.previewpane small{color:#a0acc0;letter-spacing:.13em;font-size:10px}.field{display:grid;grid-template-columns:1fr auto;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid #ffffff0e}.field label{font-size:13px;font-weight:650}.chooser{display:flex;gap:5px;align-items:center}.chooser output{min-width:100px;text-align:center;font-size:11px;color:#d7dfec}.chooser button{width:30px;padding:6px 0}.swatches{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.swatches button{width:23px;height:23px;padding:0;border-radius:50%;border:2px solid transparent}.swatches button.selected{outline:2px solid #fff;outline-offset:2px}input[type=color]{width:28px;height:26px;border:0;padding:0;background:none;cursor:pointer}.actions{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap;justify-content:flex-end}.actions .primary{background:#ffc45b;color:#1c2029;border:0;padding:12px 25px;font-weight:850}.actions .primary:hover{background:#ffda94}@media(max-width:650px){.editgrid{grid-template-columns:1fr;gap:8px}.previewpane{min-height:145px}.previewpane canvas{width:135px}.editor{padding:15px}.field{padding:6px 0}footer{display:none}header{top:3px}.tools{gap:4px}}
 
-    <div class="play-grid">
-      <section class="arena-frame" aria-label="Arena">
-        <div class="stage-toolbar">
-          <div class="stage-mode"><span class="target-icon" aria-hidden="true"></span><span id="stage-mode">Arena preview</span></div>
-          <div id="map-nav" class="map-nav">
-            <button id="map-prev" type="button" aria-label="Previous arena">‹</button>
-            <span id="map-index" aria-live="polite">01 / 04</span>
-            <button id="map-next" type="button" aria-label="Next arena">›</button>
-          </div>
-          <div id="round-clock" class="round-clock" hidden></div>
-        </div>
-        <div class="viewport">
-          <canvas id="arena" width="1152" height="648" aria-label="RunGun arena" tabindex="0"></canvas>
-          <div id="map-caption" class="map-caption">
-            <p id="map-region">Tethered platforms</p>
-            <h2 id="map-name">Kite Lanes</h2>
-          </div>
-          <div id="overlay" class="overlay" hidden>
-            <p id="overlay-kicker"></p>
-            <h2 id="overlay-title"></h2>
-            <p id="overlay-detail"></p>
-          </div>
-        </div>
-        <div id="local-hud" class="local-hud" hidden>
-          <div><small>Vitality</small><strong id="health-read">100</strong><div class="meter"><i id="health-meter"></i></div></div>
-          <div><small>Magazine</small><strong id="ammo-read">6 / 6</strong><div class="meter ammo-meter"><i id="ammo-meter"></i></div></div>
-          <div><small>Shield</small><strong id="shield-read">Ready</strong><div class="meter shield-meter"><i id="shield-meter"></i></div></div>
-        </div>
-        <div class="touch-pad" aria-label="Touch controls">
-          <div><button type="button" data-input="left" aria-label="Move left">←</button><button type="button" data-input="right" aria-label="Move right">→</button></div>
-          <div><button type="button" data-input="jump">Jump</button><button type="button" data-input="shield">Shield</button><button type="button" data-input="reload">Reload</button></div>
-        </div>
-      </section>
-
-      <aside class="session-panel" aria-label="Multiplayer room">
-        <section id="welcome-panel" class="welcome-panel">
-          <header class="panel-head">
-            <div class="panel-icon" aria-hidden="true"><span class="target-icon"></span></div>
-            <h2>Play online</h2>
-            <p>Host a private room or join a friend.</p>
-          </header>
-          <form id="enter-room">
-            <label for="callsign">Your callsign</label>
-            <input id="callsign" name="callsign" placeholder="Enter your name" maxlength="20" autocomplete="nickname" required>
-            <fieldset class="avatar-picker">
-              <legend>Choose fighter</legend>
-              <div id="avatar-options" class="avatar-options"></div>
-            </fieldset>
-            <button id="create" class="primary" type="submit" value="create" disabled>Create room <span aria-hidden="true">↗</span></button>
-            <div class="divider"><span>or join with a code</span></div>
-            <div class="join-row">
-              <div>
-                <label for="invite">Room code</label>
-                <input id="invite" name="code" placeholder="ABC234" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false">
-              </div>
-              <button id="join" class="secondary" type="submit" value="join" disabled>Join <span aria-hidden="true">→</span></button>
-            </div>
-          </form>
-          <div class="panel-foot"><span class="people-icon" aria-hidden="true"></span> 2–4 players per room</div>
-        </section>
-
-        <section id="room-panel" hidden>
-          <header class="panel-head room-head">
-            <p class="minor-label" id="room-mode">Private room</p>
-            <h2 id="room-code"></h2>
-            <button id="copy-code" type="button" class="secondary small">Copy invite link <span aria-hidden="true">↗</span></button>
-            <input id="copy-fallback" class="copy-fallback" aria-label="Invite link" readonly hidden>
-          </header>
-          <section id="lobby-settings" class="lobby-settings">
-            <label for="win-target">Rounds to win</label>
-            <select id="win-target"><option value="3">3</option><option value="5" selected>5</option><option value="7">7</option></select>
-          </section>
-          <ul id="roster" class="roster" aria-label="Players"></ul>
-          <section id="draft-panel" class="draft-panel" hidden>
-            <h3>Choose an upgrade</h3>
-            <p id="draft-hint"></p>
-            <div id="card-list" class="card-list"></div>
-          </section>
-          <p id="room-note" class="room-note"></p>
-          <button id="start" class="primary" type="button" hidden>Start match <span aria-hidden="true">→</span></button>
-          <button id="rematch" class="primary" type="button" hidden>Back to lobby <span aria-hidden="true">↻</span></button>
-          <button id="leave" class="text-button" type="button">Leave room</button>
-        </section>
-        <p id="notice" role="status" class="notice" hidden></p>
-      </aside>
-    </div>
-
-    <section class="controls" aria-label="Controls">
-      <div class="controls-label"><span class="keyboard-icon" aria-hidden="true"></span><h2>Controls</h2></div>
-      <ul class="keyboard-bindings">
-        <li><kbd>A</kbd><kbd>D</kbd> <span>Move</span></li>
-        <li><kbd>Space</kbd> <span>Jump</span></li>
-        <li><kbd>LMB</kbd> <span>Fire</span></li>
-        <li><kbd>RMB</kbd> <span>Shield</span></li>
-        <li><kbd>R</kbd> <span>Reload</span></li>
-      </ul>
-      <p class="touch-bindings">Tap the arena to aim and fire. Hold the buttons to move.</p>
-    </section>
-  </main>
-</body>
-</html>
+#menu{position:fixed;z-index:5;inset:0;display:grid;place-items:center;background:#090e18b8;backdrop-filter:blur(8px);padding:16px;overflow:auto}#menu[hidden],#matchHud[hidden],#room[hidden],#home[hidden]{display:none}.lobby{width:min(850px,100%);background:#141c2a;border:1px solid #354154;border-radius:20px;padding:24px;max-height:100%;overflow:auto;box-shadow:0 25px 90px #0009}.lobby h1{margin:4px 0 12px;font-size:32px}.lobby p{color:#a3afc3;font-size:13px}.lobby input,.lobby select{background:#0e1522;color:#edf3ff;border:1px solid #39475c;padding:10px;border-radius:8px;font:inherit;max-width:100%}.lobby .primary{background:#ffc45b;color:#17202a;font-weight:850;border:0}.joinline{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.teams{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.team{white-space:normal;min-height:76px;text-align:left;padding:10px;overflow-wrap:anywhere}.team b,.team span{display:block}.team span{font-size:11px;color:#cbd5e4;margin-top:5px}.team.selected{outline:2px solid #fff;outline-offset:-2px}#roster{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:#cbd5e4;line-height:1.6}#error{min-height:18px;color:#ffab91}#matchHud{position:fixed;z-index:3;inset:58px 15px auto;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;gap:10px}#matchHud>div{background:#111823e8;border:1px solid #ffffff18;border-radius:10px;padding:12px;white-space:pre-line;font-size:13px;line-height:1.55}#ammo{font-weight:850;color:#ffc45b}#score{max-width:40vw;overflow-wrap:anywhere}.hidden{display:none!important}@media(max-width:650px){.teams{grid-template-columns:repeat(2,minmax(0,1fr))}.lobby{padding:15px}#matchHud{inset:58px 5px auto}#matchHud>div{padding:7px;font-size:11px}}
+</style></head>
+<body><header><div><div class="brand"><i></i>ROUNDSHOT</div><div class="sub">Physics playground / build 0.3</div></div><div class="tools"><button id="leaveGame" hidden>Leave room</button><button id="sound">Sound: on</button><button id="customize">Customize</button><button id="full" title="Fullscreen">⛶</button></div></header>
+<div class="stage" id="stage"><canvas id="game" tabindex="0" aria-label="Roundshot game arena"></canvas></div><footer><div class="controls"><span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>W</kbd><kbd>SPACE</kbd> Jump</span><span><kbd>MOUSE</kbd> Aim / fire</span><span><kbd>ESC</kbd> Release input</span></div><span class="status" id="status">ONLINE · PVP</span></footer>
+<div id="custom" role="dialog" aria-modal="true" aria-labelledby="customTitle"><section class="editor"><div class="eyebrow">ROUNDSHOT / CHARACTER LAB</div><h1 id="customTitle">Make it yours.</h1><p>Build your fighter before entering the arena. Your look is saved on this device.</p><div class="editgrid"><div class="previewpane"><canvas id="preview" width="320" height="320" aria-label="Character preview"></canvas><small>LIVE PREVIEW</small></div><div><div class="field"><label for="bodyColor">Body color</label><div class="swatches" id="swatches"></div></div><div id="faceFields"></div></div></div><div class="actions"><button id="randomize">↻ Randomize</button><button id="defaultLook">Reset look</button><button id="play" class="primary">Save fighter →</button></div></section></div><section id="menu"><div class="lobby"><div class="eyebrow">ROUNDSHOT / ONLINE ARENA</div><h1 id="menuTitle">RunGun</h1><p id="notice">Real-time PvP · 2–16 players · Free for all or 8 teams</p><div id="home"><label for="name">Calls​ign</label><div class="joinline"><input id="name" maxlength="20" placeholder="Your name" autocomplete="nickname"><button id="editLook">Customize fighter</button><button id="create" class="primary">Create lobby</button></div><div class="joinline"><input id="code" maxlength="6" placeholder="Room code"><button id="join">Join lobby</button></div></div><div id="room" hidden><div class="joinline"><strong id="roomCode"></strong><button id="copy">Copy code</button><button id="editRoomLook">Customize</button><button id="leave">Leave</button></div><div class="joinline"><label>Mode <select id="mode"><option value="ffa">Deathmatch · FFA</option><option value="teams">Team Deathmatch</option></select></label><label>Arena <select id="arena"></select></label><label>Kill target <select id="target"><option>5</option><option>10</option><option selected>15</option><option>25</option><option>50</option></select></label></div><div id="teams" class="teams"></div><div id="roster"></div><div class="joinline"><button id="start" class="primary">Start match</button><button id="rematch" class="primary" hidden>Return to lobby</button></div></div><p id="error" role="status"></p></div></section><div id="matchHud" hidden><div id="ammo"></div><div id="score"></div></div><script type="module" src="/client.js"></script></body></html>

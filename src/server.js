@@ -81,7 +81,7 @@ function broadcast(group) {
   const state = group.game.snapshot();
   const events = group.game.drainEvents();
   for (const seat of group.seats.values()) {
-    if (seat.peer) send(seat.peer, { ...state, events, draft: group.game.offers.get(seat.id) ?? [] });
+    if (seat.peer) send(seat.peer, { ...state, events });
   }
 }
 
@@ -166,15 +166,15 @@ export function createGameServer({ maxRooms = 100, publicOrigin, rejoinMs = 20_0
       group = rooms.get(code);
       if (!group) return error(peer, 'room_missing', 'Room not found. Check your invite code.');
       if (group.game.phase !== 'lobby') return error(peer, 'match_started', 'A match is in progress. Join after the host returns to the lobby.');
-      if (group.seats.size >= MAX_PLAYERS) return error(peer, 'room_full', 'This room already has four players.');
+      if (group.seats.size >= MAX_PLAYERS) return error(peer, 'room_full', 'This room already has sixteen players.');
       if ([...group.game.players.values()].some(player => player.name.toLowerCase() === name.toLowerCase())) {
         return error(peer, 'name_taken', 'That callsign is already in use in this room.');
       }
     }
     const id = randomBytes(7).toString('hex');
     const seat = { id, group, token: randomBytes(24).toString('base64url'), peer: null, expires: null };
-    group.game.addPlayer(id, name, message.avatar);
-    if (message.type === 'create') group.game.configure(id, group.game.target, message.arenaId);
+    group.game.addPlayer(id, name, message.look);
+    if (message.type === 'create') group.game.configure(id, group.game.target, message.arenaId, message.mode);
     group.seats.set(id, seat);
     attach(peer, seat);
   }
@@ -192,15 +192,19 @@ export function createGameServer({ maxRooms = 100, publicOrigin, rejoinMs = 20_0
         break;
       }
       case 'configure':
-        if (game.configure(id, message.target, message.arenaId)) broadcast(group);
+        if (game.configure(id, message.target, message.arenaId, message.mode)) broadcast(group);
         else error(peer, 'settings_unavailable', 'Only the host can change valid settings in the lobby.');
         break;
       case 'start':
         if (game.start(id)) broadcast(group);
-        else error(peer, 'start_unavailable', 'The host can start once two or more players are connected and everyone has joined.');
+        else error(peer, 'start_unavailable', 'At least two connected players and two occupied teams (in team mode) are required.');
         break;
-      case 'pick':
-        if (!game.choose(id, message.card)) error(peer, 'pick_unavailable', 'That card is no longer available.');
+      case 'team':
+        if (game.team(id, message.team)) broadcast(group);
+        else error(peer, 'team_unavailable', 'Choose a team from 1 to 8 in the lobby.');
+        break;
+      case 'appearance':
+        if (game.appearance(id, message.look)) broadcast(group);
         break;
       case 'rematch':
         if (game.returnToLobby(id)) broadcast(group);

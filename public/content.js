@@ -1,106 +1,35 @@
-export const WIDTH = 1152;
-export const HEIGHT = 648;
-export const TICK_RATE = 60;
-export const BODY = { halfWidth: 19, halfHeight: 22 };
-export const MIN_PLAYERS = 2;
-export const MAX_PLAYERS = 4;
-export const WIN_TARGETS = [3, 5, 7];
-export const TEAM_COLORS = ['#ff759b', '#54e2c2', '#ffc861', '#ad92fc'];
-
-export const AVATARS = [
-  { id: 'kite', name: 'Kite', color: TEAM_COLORS[0], outline: [[-23,-12],[-14,-25],[4,-28],[22,-15],[18,3],[6,15],[-15,11],[-23,1]] },
-  { id: 'bean', name: 'Bean', color: TEAM_COLORS[1], outline: [[-20,-17],[-9,-27],[10,-26],[22,-15],[24,-1],[13,13],[-9,15],[-23,4]] },
-  { id: 'nib', name: 'Nib', color: TEAM_COLORS[2], outline: [[-23,-7],[-10,-20],[-4,-29],[8,-22],[21,-17],[17,-4],[23,6],[9,15],[-12,10]] },
-  { id: 'tab', name: 'Tab', color: TEAM_COLORS[3], outline: [[-24,-16],[-14,-16],[-13,-27],[9,-27],[11,-18],[23,-18],[24,5],[13,14],[-14,13],[-23,4]] },
+const P=(x,y,w,h=22)=>({x,y,w,h});
+const R=(x,y,w,h=22,anchorY=42)=>({...P(x,y,w,h),rope:anchorY});
+const maps=[
+ {name:'THE YARD',tag:'01 / industrial',bg:'#172638',glow:'#2e5870',accent:'#68d4ce',spawn:[260,588],p:[P(95,630,1090,34),P(190,465,235),P(555,385,170),P(850,465,235),P(520,540,240)],t:[[365,437],[640,355],[980,437],[1080,602]]},
+ {name:'SKY BRIDGE',tag:'02 / suspended',bg:'#25233f',glow:'#51446c',accent:'#b5a0fb',spawn:[135,548],p:[P(60,590,280,28),P(940,590,280,28),P(440,640,400,26),P(250,445,230),P(800,445,230),P(530,330,220)],t:[[345,417],[640,302],[915,417],[1090,562]]},
+ {name:'THE FOUNDRY',tag:'03 / vertical',bg:'#36252a',glow:'#704037',accent:'#ffab74',spawn:[180,598],p:[P(75,640,1130,28),P(145,490,205),P(455,535,160),P(665,535,160),P(930,490,205),P(345,350,190),P(745,350,190),P(555,230,170)],t:[[250,462],[440,322],[640,202],[840,322],[1030,462]]},
+ {name:'TWIN TOWERS',tag:'04 / ruins',bg:'#1c3431',glow:'#356151',accent:'#9bdeb0',spawn:[160,598],p:[P(55,640,410,28),P(815,640,410,28),P(500,590,280),P(100,480,220),P(960,480,220),P(365,395,190),P(725,395,190),P(540,275,200)],t:[[210,452],[460,367],[640,247],[820,367],[1070,452]]},
+ {name:'LOW ORBIT',tag:'05 / station',bg:'#20283d',glow:'#374f77',accent:'#8ab5ff',spawn:[180,568],p:[P(90,610,390,30),P(800,610,390,30),P(540,625,200),P(145,440,185),P(405,355,200),P(675,355,200),P(950,440,185),P(530,505,220)],t:[[235,412],[505,327],[775,327],[1040,412],[640,477]]},
+ {name:'CROSSROADS',tag:'06 / transit',bg:'#30273b',glow:'#5e4368',accent:'#e2a6e9',spawn:[180,598],p:[P(70,640,1140,30),P(105,405,220),P(955,405,220),P(280,530,220),P(780,530,220),P(530,430,220),P(440,270,400)],t:[[210,377],[390,502],[640,242],[890,502],[1070,377]]}
 ];
+// Platforms are immutable map definitions; each round has its own mutable copies.
+const M=(x,y,w,h,axis,amplitude,period,phase=0)=>({...P(x,y,w,h),type:'moving',axis,amplitude,period,phase});
+const B=(x,y,w,h=22,hp=4)=>({...P(x,y,w,h),type:'breakable',hp});
+maps[1].p[2]=M(440,620,300,24,'x',120,4.8);maps[1].p[5]=B(530,330,220);maps[1].hazard='void';
+maps[2].p[0]=P(75,640,280,28);maps[2].p.push(P(925,640,280,28),M(505,618,270,23,'y',48,4.2));maps[2].p[3]=B(665,535,160);maps[2].hazard='lava';maps[2].lavaY=690;
+maps[3].p[2]=B(500,590,280,24,5);maps[3].p[5]=M(365,395,190,22,'y',40,4);maps[3].hazard='void';
+maps[4].p[2]=M(540,625,200,22,'x',90,4.5);maps[4].p[7]=B(530,505,220);maps[4].hazard='void';
+maps[5].p[3]=B(280,530,220);maps[5].p[4]=B(780,530,220);
+maps.push(
+{name:'MAGMA STEP',tag:'07 / lava + moving',bg:'#38222a',glow:'#a44529',accent:'#ff9561',hazard:'lava',lavaY:672,spawn:[145,560],p:[P(45,610,215,30),P(1010,610,225,30),M(305,550,160,22,'x',65,4),M(545,470,180,22,'y',65,4.6),B(785,540,170,24),P(130,390,210),P(920,390,215),P(550,260,180)],t:[[215,362],[640,232],[1025,362],[1110,582]]},
+{name:'GLASSWORKS',tag:'08 / destructible',bg:'#233345',glow:'#47758a',accent:'#91d9ff',hazard:'void',spawn:[155,600],p:[P(65,640,220,28),P(995,640,220,28),B(310,575,190,23,3),B(540,515,200,23,3),B(780,575,190,23,3),P(160,390,220),P(900,390,220),M(550,355,180,22,'y',45,4.8),P(540,220,200)],t:[[250,362],[640,192],[1010,362],[1090,612]]},
+{name:'THE ELEVATOR',tag:'09 / moving + void',bg:'#20263c',glow:'#52618c',accent:'#b1bdff',hazard:'void',spawn:[150,600],p:[P(55,640,240,30),P(985,640,240,30),M(350,550,190,24,'y',95,5.2),M(740,550,190,24,'y',95,5.2,Math.PI),M(550,420,180,22,'x',80,5),P(100,315,210),P(970,315,210),P(550,245,180)],t:[[205,287],[640,217],[1075,287],[1100,612]]},
+{name:'FAULT LINE',tag:'10 / lava + destruction',bg:'#332339',glow:'#78445b',accent:'#ffc178',hazard:'lava',lavaY:688,spawn:[155,580],p:[P(55,620,230,30),P(995,620,230,30),B(320,580,160,24,4),B(525,625,230,24,5),B(800,580,160,24,4),M(310,440,170,22,'x',55,4.5),M(800,440,170,22,'x',55,4.5,Math.PI),P(130,300,180),P(970,300,180),P(545,320,190)],t:[[220,272],[640,292],[1060,272],[1100,592]]}
+);
 
-export const ARENAS = [
-  {
-    id: 'kite-lanes', name: 'Kite Lanes', region: 'Tethered platforms', motif: 'loops',
-    palette: { sky: '#171525', glow: '#403455', slab: '#70628c', edge: '#b9a3ea', ink: '#302941', light: '#e7d9ff', accent: '#e2fa96' },
-    spawns: [{ x: 215, y: 504 }, { x: 936, y: 504 }, { x: 238, y: 363 }, { x: 897, y: 286 }],
-    platforms: [
-      { x: 106, y: 526, w: 304, h: 30 },
-      { x: 756, y: 526, w: 290, h: 30 },
-      { x: 480, y: 565, w: 169, h: 23, oneWay: true },
-      { x: 133, y: 385, w: 206, h: 24, oneWay: true },
-      { x: 809, y: 308, w: 188, h: 23, oneWay: true },
-      { x: 449, y: 380, w: 202, h: 24, oneWay: true, motion: { x: 75, y: 24, period: 6.1, phase: .4 }, tether: { x: 550, y: 155 } },
-      { x: 718, y: 436, w: 104, h: 19, oneWay: true, motion: { y: 32, period: 4.8, phase: 1.3 }, tether: { x: 770, y: 226 } },
-    ],
-  },
-  {
-    id: 'loopwell', name: 'Loopwell', region: 'Counterweight lifts', motif: 'rings',
-    palette: { sky: '#141f23', glow: '#2e4a40', slab: '#507f75', edge: '#8bd5b5', ink: '#243d3a', light: '#d9fce5', accent: '#f8e5a0' },
-    spawns: [{ x: 179, y: 514 }, { x: 957, y: 514 }, { x: 211, y: 347 }, { x: 940, y: 368 }],
-    platforms: [
-      { x: 80, y: 536, w: 299, h: 33 },
-      { x: 779, y: 536, w: 292, h: 33 },
-      { x: 119, y: 369, w: 187, h: 23, oneWay: true },
-      { x: 868, y: 390, w: 162, h: 23, oneWay: true },
-      { x: 355, y: 457, w: 173, h: 24, oneWay: true, motion: { y: 65, period: 5.4, phase: -.4 } },
-      { x: 628, y: 439, w: 155, h: 24, oneWay: true, motion: { y: 68, period: 5.4, phase: 2.74 } },
-      { x: 461, y: 281, w: 213, h: 25, oneWay: true },
-    ],
-  },
-  {
-    id: 'pinwheel', name: 'Pinwheel Steps', region: 'Spring platforms', motif: 'petals',
-    palette: { sky: '#2b1b27', glow: '#553044', slab: '#995d71', edge: '#e8a0a8', ink: '#532c45', light: '#ffdbcb', accent: '#ffe574' },
-    spawns: [{ x: 222, y: 536 }, { x: 972, y: 470 }, { x: 442, y: 370 }, { x: 710, y: 291 }],
-    platforms: [
-      { x: 111, y: 558, w: 292, h: 32 },
-      { x: 852, y: 492, w: 206, h: 30 },
-      { x: 363, y: 392, w: 186, h: 24, oneWay: true },
-      { x: 619, y: 313, w: 184, h: 22, oneWay: true },
-      { x: 204, y: 451, w: 104, h: 20, oneWay: true, spring: 1000 },
-      { x: 709, y: 485, w: 106, h: 21, oneWay: true, spring: 990 },
-      { x: 908, y: 336, w: 154, h: 21, oneWay: true },
-      { x: 487, y: 536, w: 132, h: 23, oneWay: true },
-    ],
-  },
-  {
-    id: 'ribbon-yard', name: 'Ribbon Yard', region: 'Moving cover lanes', motif: 'weave',
-    palette: { sky: '#1a2030', glow: '#39486b', slab: '#626f9c', edge: '#a1b4fb', ink: '#323958', light: '#d7e4fc', accent: '#f5b8ed' },
-    spawns: [{ x: 189, y: 520 }, { x: 946, y: 520 }, { x: 272, y: 362 }, { x: 854, y: 351 }],
-    platforms: [
-      { x: 101, y: 542, w: 945, h: 28 },
-      { x: 389, y: 479, w: 60, h: 63 },
-      { x: 715, y: 501, w: 49, h: 41 },
-      { x: 181, y: 384, w: 178, h: 21, oneWay: true },
-      { x: 769, y: 373, w: 158, h: 22, oneWay: true },
-      { x: 460, y: 324, w: 193, h: 24, oneWay: true, motion: { x: 105, period: 5.1, phase: .35 } },
-      { x: 310, y: 253, w: 119, h: 21, oneWay: true },
-      { x: 674, y: 235, w: 138, h: 21, oneWay: true },
-    ],
-  },
-];
+// Extra arena variety with suspended rope platforms and more distinct silhouettes.
+maps[1].p[3]=R(250,445,230,24,32); maps[1].p[4]=R(800,445,230,24,32);
+maps.push(
+{name:'PITLINE',tag:'11 / void + ropes',bg:'#1f2b39',glow:'#40617b',accent:'#a7dbff',hazard:'void',spawn:[135,558],p:[P(40,600,180,30),P(1060,600,180,30),R(260,540,120,22,26),R(445,470,120,22,18),R(630,400,120,22,12),R(815,470,120,22,18),R(1000,540,120,22,26),M(550,300,180,22,'y',55,5.2)],t:[[320,512],[505,442],[690,272],[875,442],[1060,512]]},
+{name:'PUPPET STAGE',tag:'12 / suspended ropes',bg:'#17253a',glow:'#35506e',accent:'#ffd98e',hazard:'void',spawn:[135,560],p:[P(45,615,185,28),P(1050,615,185,28),R(250,560,95,20,22),R(400,500,100,20,12),R(560,430,120,20,6),R(740,500,100,20,12),R(885,560,95,20,22),R(540,300,180,22,0)],t:[[297,532],[450,472],[650,272],[790,472],[932,532]]},
+{name:'CHAIN REACTOR',tag:'13 / lava + cranes',bg:'#2f241f',glow:'#8b4b30',accent:'#ffbe72',hazard:'lava',lavaY:680,spawn:[130,560],p:[P(50,610,190,28),P(1040,610,190,28),R(285,520,120,20,18),M(465,520,160,20,'x',85,4.2),R(700,430,140,20,0),B(900,520,150,24,4),M(525,300,200,20,'y',75,5)],t:[[345,492],[545,492],[770,402],[625,272],[972,492]]},
+{name:'DEEP SHAFT',tag:'14 / vertical ropes',bg:'#151e2d',glow:'#304764',accent:'#9ad3ff',hazard:'void',spawn:[100,600],p:[P(35,635,170,28),P(1075,635,170,28),R(255,560,110,18,0),R(450,470,110,18,0),R(645,380,110,18,0),R(840,290,110,18,0),R(590,210,160,20,0),M(920,470,150,20,'y',70,4.5)],t:[[310,532],[505,442],[700,352],[895,262],[672,182]]}
+);
 
-export function arenaPlatforms(arena, tick) {
-  return arena.platforms.map(platform => {
-    const motion = platform.motion;
-    if (!motion) return platform;
-    const amount = Math.sin(tick / TICK_RATE * 2 * Math.PI / motion.period + (motion.phase ?? 0));
-    return { ...platform, x: platform.x + (motion.x ?? 0) * amount, y: platform.y + (motion.y ?? 0) * amount };
-  });
-}
-
-export const BASE_STATS = {
-  health: 100, damage: 25, ammo: 6, shotDelay: .29, reload: 1.10,
-  speed: 355, jump: 755, shieldTime: .36, shieldDelay: 2.65,
-  bulletSpeed: 1080, recoil: 255, bounce: 0, pellets: 1,
-};
-
-// Add and multiply apply once per drafted copy. Limits keep stacked builds playable.
-export const STAT_LIMITS = { shotDelay: [.12, 1], reload: [.42, 3], speed: [235, 560], jump: [505, 980], shieldTime: [.18, .85], shieldDelay: [1.16, 5], ammo: [3, 18], bulletSpeed: [600, 1650], pellets: [1, 3], bounce: [0, 2] };
-
-export const CARDS = {
-  hotwire: { name: 'Hotwire', mark: '↯', color: 'orange', description: 'Fire 22% faster. Deal 10% less damage.', multiply: { shotDelay: .78, damage: .90 } },
-  ballast: { name: 'Ballast', mark: '+', color: 'violet', description: '+35 max health. Move 10% slower.', add: { health: 35 }, multiply: { speed: .90 } },
-  jetstep: { name: 'Jet Step', mark: '↑', color: 'cyan', description: '+17% jump speed and +10% running speed.', multiply: { jump: 1.17, speed: 1.10 } },
-  ferrite: { name: 'Ferrite', mark: '◆', color: 'orange', description: 'Deal 30% more damage. Reload 20% slower.', multiply: { damage: 1.30, reload: 1.20 } },
-  deepwell: { name: 'Deep Well', mark: '▤', color: 'cyan', description: '+3 rounds per magazine. Reload 10% faster.', add: { ammo: 3 }, multiply: { reload: .90 } },
-  afterglass: { name: 'Afterglass', mark: '◈', color: 'violet', description: 'Shields last 40% longer and recharge 15% sooner.', multiply: { shieldTime: 1.40, shieldDelay: .85 } },
-  ricochet: { name: 'Switchback', mark: '↗', color: 'cyan', description: 'Shots bounce off one more surface. Deal 12% less damage.', add: { bounce: 1 }, multiply: { damage: .88 } },
-  scatter: { name: 'Fracture', mark: '✦', color: 'orange', maxCopies: 1, description: 'Fire two pellets per shot, each at 65% damage.', add: { pellets: 1 }, multiply: { damage: .65 } },
-  overdrive: { name: 'Overdrive', mark: '»', color: 'violet', description: 'Projectiles travel 25% faster and knock targets back harder.', multiply: { bulletSpeed: 1.25, recoil: 1.32 } },
-};
+export { maps }; export const MAX_PLAYERS=16,TICK_RATE=60;
