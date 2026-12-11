@@ -1,338 +1,52 @@
-import { ARENAS, AVATARS, BASE_STATS, CARDS, HEIGHT, MAX_PLAYERS, MIN_PLAYERS, STAT_LIMITS, TICK_RATE, WIDTH, WIN_TARGETS, arenaPlatforms } from '../public/content.js';
-import { clamp, movePlayer, traceBullet } from './physics.js';
-
-export const DT = 1 / TICK_RATE;
-const TIMING = { countdown: 2, fight: 60, result: 2, draft: 14 };
-const BASE_AMMO = BASE_STATS.ammo;
-const DEFLECT_WINDOW = .145;
-
-function emptyInput(aimX = 1) {
-  return { left: false, right: false, jump: false, shoot: false, shield: false, reload: false, aimX, aimY: 0 };
+import { maps, MAX_PLAYERS, TICK_RATE } from '../public/content.js';
+const dt=1/TICK_RATE, clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), ease=(a,b,k)=>b+(a-b)*Math.exp(-k*dt);
+const TEAM_COLORS=['#fa747b','#76b9ff','#75d9aa','#ffc45b','#b89aff','#f08fc8','#e7e9ee','#46d5dc'];
+const blank=()=>({left:false,right:false,jump:false,shoot:false,aimX:1,aimY:0});
+const sanitizeLook=v=>({color:typeof v?.color==='string'&&/^#[0-9a-f]{6}$/i.test(v.color)?v.color:'#ffc45b',...Object.fromEntries(['eyes','nose','mouth','brows','beard'].map(k=>[k,Number.isInteger(v?.[k])&&v[k]>=0&&v[k]<10?v[k]:k==='nose'||k==='brows'?1:0]))});
+export function segment(x,y,dx,dy,b){let lo=0,hi=1;for(const [o,d,min,max] of [[x,dx,b.x,b.x+b.w],[y,dy,b.y,b.y+b.h]]){if(Math.abs(d)<1e-8){if(o<min||o>max)return null;continue}let a=(min-o)/d,c=(max-o)/d;if(a>c)[a,c]=[c,a];lo=Math.max(lo,a);hi=Math.min(hi,c);if(lo>hi)return null}return lo}
+function arena(index,count){
+ const d=maps[index], sections=count>8?3:2, p=[];
+ for(let i=0;i<sections;i++){
+  const offset=i*1280;
+  for(const s of d.p)p.push({...s,x:s.x+offset,phase:(s.phase||0)+i*.6});
+  if(i<sections-1){p.push({x:offset+1180,y:615,w:200,h:24},{x:offset+1180,y:445,w:200,h:22});}
+ }
+ return {...d,width:sections*1280,height:720,p:p.map((s,id)=>({...s,id,ox:s.x,oy:s.y,maxHp:s.hp,dx:0,dy:0})),t:[]};
 }
-
-export function buildStats(cards) {
-  const stats = { ...BASE_STATS };
-  for (const key of cards) {
-    const card = CARDS[key];
-    for (const [stat, value] of Object.entries(card.add ?? {})) stats[stat] += value;
-    for (const [stat, value] of Object.entries(card.multiply ?? {})) stats[stat] *= value;
-  }
-  for (const [stat, [min, max]] of Object.entries(STAT_LIMITS)) stats[stat] = clamp(stats[stat], min, max);
-  return stats;
-}
-
-function resetActions(player, aimX = player.input?.aimX ?? 1) {
-  player.input = emptyInput(aimX);
-  player.jumpBuffer = 0;
-  player.shootQueued = false;
-  player.shieldQueued = false;
-  player.reloadQueued = false;
-}
-
-export class Room {
-  constructor(code, { random = Math.random, timing = TIMING } = {}) {
-    this.code = code;
-    this.random = random;
-    this.timing = { ...TIMING, ...timing };
-    this.players = new Map();
-    this.hostId = null;
-    this.target = 5;
-    this.tick = 0;
-    this.phase = 'lobby';
-    this.deadline = 0;
-    this.round = 0;
-    this.arenaIndex = 0;
-    this.arenaTick = 0;
-    this.rotationStart = 0;
-    this.bullets = [];
-    this.bulletId = 0;
-    this.events = [];
-    this.offers = new Map();
-    this.result = null;
-  }
-
-  get arena() { return ARENAS[this.arenaIndex]; }
-
-  addPlayer(id, name, avatarId) {
-    if (this.phase !== 'lobby' || this.players.size >= MAX_PLAYERS) return false;
-    const occupied = new Set([...this.players.values()].map(player => player.slot));
-    let slot = 0;
-    while (occupied.has(slot)) slot++;
-    const avatar = AVATARS.find(option => option.id === avatarId)?.id ?? AVATARS[slot].id;
-    this.players.set(id, { id, name, slot, avatar, connected: true, wins: 0, cards: [], alive: false, stats: { ...BASE_STATS } });
-    this.hostId ??= id;
-    return true;
-  }
-
-  setConnected(id, connected) {
-    const player = this.players.get(id);
-    if (!player) return;
-    player.connected = connected;
-    resetActions(player);
-  }
-
-  removePlayer(id) {
-    if (!this.players.delete(id)) return;
-    this.offers.delete(id);
-    this.bullets = this.bullets.filter(bullet => bullet.owner !== id);
-    if (id === this.hostId) {
-      const remaining = [...this.players.values()];
-      this.hostId = remaining.find(player => player.connected)?.id ?? remaining[0]?.id ?? null;
-    }
-    if (this.phase !== 'lobby' && this.phase !== 'finished' && this.players.size === 1) {
-      this.finish(this.players.values().next().value, 'forfeit');
-    }
-  }
-
-  configure(id, target, arenaId) {
-    const arena = ARENAS.findIndex(entry => entry.id === arenaId);
-    if (this.phase !== 'lobby' || id !== this.hostId || !WIN_TARGETS.includes(target) || arena < 0) return false;
-    this.target = target;
-    this.arenaIndex = arena;
-    return true;
-  }
-
-  start(id) {
-    if (id !== this.hostId || this.phase !== 'lobby' || this.players.size < MIN_PLAYERS) return false;
-    if ([...this.players.values()].some(player => !player.connected)) return false;
-    this.rotationStart = this.arenaIndex;
-    this.round = 0;
-    for (const player of this.players.values()) {
-      player.wins = 0;
-      player.cards = [];
-    }
-    this.beginRound();
-    return true;
-  }
-
-  returnToLobby(id) {
-    if (id !== this.hostId || this.phase !== 'finished') return false;
-    this.round = 0;
-    this.arenaIndex = this.rotationStart;
-    this.arenaTick = 0;
-    this.result = null;
-    this.bullets = [];
-    this.offers.clear();
-    for (const player of this.players.values()) {
-      player.wins = 0;
-      player.cards = [];
-      player.stats = { ...BASE_STATS };
-      player.alive = false;
-    }
-    this.setPhase('lobby');
-    return true;
-  }
-
-  setPhase(phase) {
-    this.phase = phase;
-    this.deadline = this.tick + Math.round((this.timing[phase] ?? 0) * TICK_RATE);
-  }
-
-  beginRound() {
-    this.round++;
-    this.arenaIndex = (this.rotationStart + this.round - 1) % ARENAS.length;
-    this.arenaTick = 0;
-    this.platforms = arenaPlatforms(this.arena, this.arenaTick);
-    this.result = null;
-    this.bullets = [];
-    this.offers.clear();
-    const players = [...this.players.values()].sort((a, b) => a.slot - b.slot);
-    for (const [index, player] of players.entries()) {
-      const spawn = this.arena.spawns[(index + this.round - 1) % players.length];
-      const stats = buildStats(player.cards);
-      Object.assign(player, spawn, {
-        vx: 0, vy: 0, knockX: 0, alive: true, hp: stats.health, ammo: stats.ammo, stats,
-        grounded: true, support: -1, jumped: false, coyote: 0, shield: 0, shieldCooldown: 0,
-        cooldown: 0, reloading: 0,
-      });
-      resetActions(player, spawn.x < WIDTH / 2 ? 1 : -1);
-    }
-    this.setPhase('countdown');
-  }
-
-  setInput(id, next) {
-    const player = this.players.get(id);
-    if (this.phase !== 'fight' || !player?.connected || !player.alive) return;
-    if (next.jump && !player.input.jump) player.jumpBuffer = 0.120;
-    if (next.shoot && !player.input.shoot) player.shootQueued = true;
-    if (next.shield && !player.input.shield) player.shieldQueued = true;
-    if (next.reload && !player.input.reload) player.reloadQueued = true;
-    player.input = next;
-  }
-
-  choose(id, card) {
-    if (this.phase !== 'draft' || !this.offers.get(id)?.includes(card)) return false;
-    this.players.get(id).cards.push(card);
-    this.offers.delete(id);
-    return true;
-  }
-
-  offerCards(player) {
-    const pool = Object.keys(CARDS).filter(key => player.cards.filter(card => card === key).length < (CARDS[key].maxCopies ?? 3));
-    const offer = [];
-    while (offer.length < 3 && pool.length) {
-      offer.push(pool.splice(Math.floor(this.random() * pool.length), 1)[0]);
-    }
-    if (offer.length) this.offers.set(player.id, offer);
-  }
-
-  finish(player, reason) {
-    this.result = { winnerId: player.id, name: player.name, reason };
-    this.bullets = [];
-    this.offers.clear();
-    this.setPhase('finished');
-  }
-
-  endRound(winner) {
-    if (winner && ++winner.wins >= this.target) {
-      this.finish(winner, 'target');
-      return;
-    }
-    this.result = { winnerId: winner?.id ?? null, name: winner?.name ?? null };
-    this.bullets = [];
-    this.setPhase('result');
-  }
-
-  shoot(player) {
-    const { stats, input } = player;
-    const aim = Math.atan2(input.aimY, input.aimX);
-    const x = player.x;
-    const y = player.y - 5;
-    player.ammo--;
-    player.cooldown = stats.shotDelay;
-    player.knockX = clamp(player.knockX - input.aimX * 93, -460, 460);
-    for (let index = 0; index < stats.pellets; index++) {
-      const angle = aim + (index - (stats.pellets - 1) / 2) * 0.16;
-      this.bullets.push({
-        id: ++this.bulletId, owner: player.id, slot: player.slot, x, y,
-        vx: Math.cos(angle) * stats.bulletSpeed, vy: Math.sin(angle) * stats.bulletSpeed,
-        damage: stats.damage, knockback: stats.recoil, bounces: stats.bounce, deflections: 0,
-        radius: 3, life: 1.65,
-      });
-    }
-    this.events.push({ type: 'shoot', slot: player.slot, x: x + input.aimX * 33, y: y + input.aimY * 33, angle: aim });
-  }
-
-  stepPlayer(player, previousPlatforms) {
-    if (!player.alive) return;
-    player.shield = Math.max(0, player.shield - DT);
-    player.shieldCooldown = Math.max(0, player.shieldCooldown - DT);
-    player.cooldown = Math.max(0, player.cooldown - DT);
-    if (player.reloading > 0) {
-      player.reloading = Math.max(0, player.reloading - DT);
-      if (player.reloading === 0) player.ammo = player.stats.ammo;
-    }
-    if (player.shieldQueued && player.shieldCooldown === 0) {
-      player.shield = player.stats.shieldTime;
-      player.shieldCooldown = player.stats.shieldDelay;
-      this.events.push({ type: 'shield', slot: player.slot, x: player.x, y: player.y });
-    }
-    player.shieldQueued = false;
-    if ((player.reloadQueued || player.ammo === 0) && player.ammo < player.stats.ammo && player.reloading === 0) {
-      player.reloading = player.stats.reload;
-    }
-    player.reloadQueued = false;
-    if (!movePlayer(player, this.platforms, previousPlatforms, DT)) {
-      this.eliminate(player);
-      return;
-    }
-    if (player.springing) this.events.push({ type: 'spring', slot: player.slot, x: player.x, y: player.y + 18 });
-    if ((player.input.shoot || player.shootQueued) && player.cooldown === 0 && player.ammo > 0 && player.reloading === 0) this.shoot(player);
-    player.shootQueued = false;
-  }
-
-  eliminate(player) {
-    player.hp = 0;
-    player.alive = false;
-    this.events.push({ type: 'out', slot: player.slot, x: player.x, y: Math.min(HEIGHT - 12, player.y) });
-  }
-
-  stepBullet(bullet) {
-    const dx = bullet.vx * DT;
-    const dy = bullet.vy * DT;
-    const hit = traceBullet(bullet, this.players.values(), this.platforms, dx, dy);
-    bullet.x += dx * (hit?.t ?? 1);
-    bullet.y += dy * (hit?.t ?? 1);
-    if (hit) {
-      const player = hit.player;
-      const blocked = player?.shield > 0;
-      const deflect = blocked && player.stats.shieldTime - player.shield <= DEFLECT_WINDOW && bullet.deflections < 2 && (hit.nx || hit.ny);
-      this.events.push({ type: deflect ? 'deflect' : blocked ? 'blocked' : 'impact', slot: blocked ? player.slot : bullet.slot, x: bullet.x, y: bullet.y });
-      if (player && !blocked) {
-        player.hp = Math.max(0, player.hp - bullet.damage);
-        player.knockX = clamp(player.knockX + Math.sign(bullet.vx) * bullet.knockback, -620, 620);
-        player.vy -= bullet.knockback * .55;
-        if (player.hp === 0) this.eliminate(player);
-      }
-      if (deflect) {
-        bullet.owner = player.id;
-        bullet.slot = player.slot;
-        bullet.deflections++;
-        bullet.damage *= .8;
-        bullet.knockback *= .9;
-      } else {
-        if (player || bullet.bounces === 0 || (!hit.nx && !hit.ny)) return false;
-        bullet.bounces--;
-      }
-      if (hit.nx) bullet.vx *= -1;
-      if (hit.ny) bullet.vy *= -1;
-      bullet.x += hit.nx * 0.1;
-      bullet.y += hit.ny * 0.1;
-    }
-    bullet.life -= DT;
-    return bullet.life > 0 && bullet.x > -20 && bullet.x < WIDTH + 20 && bullet.y > -20 && bullet.y < HEIGHT + 30;
-  }
-
-  step() {
-    this.tick++;
-    if (this.phase === 'countdown' && this.tick >= this.deadline) this.setPhase('fight');
-    if (this.phase === 'fight') {
-      const previousPlatforms = this.platforms;
-      this.platforms = arenaPlatforms(this.arena, ++this.arenaTick);
-      for (const player of this.players.values()) this.stepPlayer(player, previousPlatforms);
-      this.bullets = this.bullets.filter(bullet => this.stepBullet(bullet));
-      const survivors = [...this.players.values()].filter(player => player.alive);
-      if (survivors.length < 2) this.endRound(survivors[0]);
-      else if (this.tick >= this.deadline) {
-        survivors.sort((a, b) => b.hp / b.stats.health - a.hp / a.stats.health);
-        const [leader, runnerUp] = survivors;
-        const lead = leader.hp / leader.stats.health - runnerUp.hp / runnerUp.stats.health;
-        this.endRound(lead > 0.00001 ? leader : undefined);
-      }
-      return;
-    }
-    if (this.phase === 'result' && this.tick >= this.deadline) {
-      for (const player of this.players.values()) {
-        if (player.id !== this.result.winnerId) this.offerCards(player);
-      }
-      this.setPhase('draft');
-    }
-    if (this.phase === 'draft' && (this.offers.size === 0 || this.tick >= this.deadline)) {
-      for (const [id, options] of this.offers) this.choose(id, options[0]);
-      this.beginRound();
-    }
-  }
-
-  drainEvents() {
-    return this.events.splice(0);
-  }
-
-  snapshot() {
-    return {
-      type: 'state', code: this.code, hostId: this.hostId, phase: this.phase,
-      tick: this.tick, round: this.round, remaining: Math.max(0, this.deadline - this.tick) / TICK_RATE,
-      arenaId: this.arena.id, arenaTick: this.arenaTick, target: this.target, result: this.result,
-      players: [...this.players.values()].map(player => ({
-        id: player.id, name: player.name, slot: player.slot, avatar: player.avatar, connected: player.connected,
-        wins: player.wins, cards: player.cards, alive: player.alive,
-        x: player.x, y: player.y, vx: player.vx === undefined ? undefined : player.vx + player.knockX, vy: player.vy, grounded: player.grounded,
-        aimX: player.input?.aimX, aimY: player.input?.aimY, shield: player.shield > 0,
-        shieldCharge: 1 - (player.shieldCooldown ?? 0) / player.stats.shieldDelay,
-        reload: (player.reloading ?? 0) / player.stats.reload,
-        hp: Math.ceil(player.hp ?? player.stats.health), maxHp: Math.ceil(player.stats.health),
-        ammo: player.ammo ?? BASE_AMMO, maxAmmo: player.stats.ammo,
-      })),
-      bullets: this.bullets.map(({ id, slot, x, y, vx, vy }) => ({ id, slot, x, y, vx, vy })),
-    };
-  }
+export class Room{
+ constructor(code){this.code=code;this.players=new Map();this.host=null;this.phase='lobby';this.mode='ffa';this.arenaId=0;this.target=15;this.tick=0;this.time=0;this.bullets=[];this.events=[];this.scores=Array(8).fill(0);this.winners=[];this.nextBullet=0;this.map=arena(0,2)}
+ addPlayer(id,name,look){if(this.players.size>=MAX_PLAYERS||this.phase!=='lobby')return false;let p={id,name,look:sanitizeLook(look),team:0,connected:true,kills:0,deaths:0,input:blank(),lastInput:0};this.players.set(id,p);this.host??=id;return true}
+ removePlayer(id){this.players.delete(id);this.bullets=this.bullets.filter(b=>b.owner!==id);if(this.host===id)this.host=[...this.players.values()].find(p=>p.connected)?.id??this.players.keys().next().value??null;if(this.phase==='playing'&&this.players.size<2)this.finish();else if(this.phase==='playing'&&this.mode==='teams'&&new Set([...this.players.values()].map(p=>p.team)).size<2)this.finish()}
+ setConnected(id,connected){let p=this.players.get(id);if(!p)return;p.connected=connected;p.input=blank();p.jumpQueued=false;if(!connected&&this.host===id)this.host=[...this.players.values()].find(q=>q.connected)?.id??id;if(connected&&!this.players.get(this.host)?.connected)this.host=id}
+ configure(id,target,arenaId,mode){if(id!==this.host||this.phase!=='lobby')return false;if(target!==undefined&&(!Number.isInteger(target)||target<1||target>100))return false;if(arenaId!==undefined&&(!Number.isInteger(arenaId)||!maps[arenaId]))return false;if(mode!==undefined&&!['ffa','teams'].includes(mode))return false;if(target!==undefined)this.target=target;if(arenaId!==undefined)this.arenaId=arenaId;if(mode!==undefined)this.mode=mode;return true}
+ team(id,team){if(this.phase!=='lobby'||!Number.isInteger(team)||team<0||team>7||!this.players.has(id))return false;this.players.get(id).team=team;return true}
+ appearance(id,look){if(this.phase!=='lobby'||!this.players.has(id))return false;this.players.get(id).look=sanitizeLook(look);return true}
+ spawn(p){const others=[...this.players.values()].filter(q=>q!==p&&!q.dead&&Number.isFinite(q.x));let candidates=this.map.p.filter(s=>!s.type&&s.w>=75&&s.y>70).flatMap(s=>Array.from({length:Math.max(1,Math.floor(s.w/95))},(_,i,a)=>({x:s.x+s.w*(i+.5)/Math.max(1,Math.floor(s.w/95)),y:s.y})));candidates=candidates.filter(c=>!this.map.p.some(s=>c.x+15>s.x&&c.x-15<s.x+s.w&&c.y-44<s.y+s.h&&c.y>s.y+.1));let best=candidates.sort((a,b)=>distance(b)-distance(a))[0]??{x:100,y:100};function distance(c){return others.length?Math.min(...others.map(q=>Math.hypot(c.x-q.x,c.y-q.y))):Math.random()}Object.assign(p,{x:best.x,y:best.y,vx:0,vy:0,hp:100,ammo:3,reload:0,shot:0,dead:false,respawn:0,protect:1.2,on:false,standing:null,coyote:0,jumpQueued:false,aim:0,flash:0,hurt:0,age:0,phase:0,walk:0,idle:1,air:0,lean:0,squash:0,recoil:0,kick:0,maxHp:100,input:blank(),lastInput:this.tick})}
+ start(id){if(id!==this.host||this.phase!=='lobby'||this.players.size<2||[...this.players.values()].some(p=>!p.connected)||this.mode==='teams'&&new Set([...this.players.values()].map(p=>p.team)).size<2)return false;this.phase='playing';this.tick=0;this.time=0;this.map=arena(this.arenaId,this.players.size);this.bullets=[];this.scores.fill(0);this.winners=[];this.events=[];for(const p of this.players.values()){p.dead=true;p.kills=0;p.deaths=0}for(const p of this.players.values())this.spawn(p);return true}
+ setInput(id,input){let p=this.players.get(id);if(!p||!p.connected||this.phase!=='playing')return;if(input.jump&&!p.input.jump)p.jumpQueued=true;p.input=input;p.lastInput=this.tick}
+ returnToLobby(id){if(id!==this.host||this.phase!=='finished')return false;this.phase='lobby';this.bullets=[];return true}
+ drainEvents(){return this.events.splice(0)}
+ finish(){this.phase='finished';let entries=this.mode==='teams'?[...new Set([...this.players.values()].map(p=>p.team))].map(t=>({id:t,score:this.scores[t]})):[...this.players.values()].map(p=>({id:p.id,score:p.kills}));let max=Math.max(0,...entries.map(e=>e.score));this.winners=entries.filter(e=>e.score===max).map(e=>e.id)}
+ kill(p,owner){if(p.dead)return;p.dead=true;p.hp=0;p.deaths++;p.respawn=2;p.input=blank();let q=this.players.get(owner);if(q&&q!==p){q.kills++;if(this.mode==='teams')this.scores[q.team]++}this.events.push({kind:'death',id:p.id,owner});if(q&&(this.mode==='teams'?this.scores[q.team]:q.kills)>=this.target)this.finish()}
+ fire(p){p.ammo--;p.shot=.145;p.flash=.055;p.recoil=1;p.kick=1;if(!p.ammo)p.reload=1.5;let dx=Math.cos(p.aim),dy=Math.sin(p.aim),x=p.x,y=p.y-25;let fraction=1;for(const s of this.map.p){let hit=segment(x,y,dx*39,dy*39,s);if(hit!==null)fraction=Math.min(fraction,hit)}let reach=Math.max(0,fraction-.002)*39;this.bullets.push({id:++this.nextBullet,owner:p.id,team:p.team,x:x+dx*reach,y:y+dy*reach,vx:dx*1700,vy:dy*1700,life:1.1});p.vx-=dx*39;p.vy-=dy*25;this.events.push({kind:'shot',id:p.id})}
+ step(){if(this.phase!=='playing')return;this.tick++;this.time+=dt;if(this.time>=300){this.finish();return}
+ for(const s of this.map.p){let x=s.x,y=s.y;if(s.type==='moving'){let t=Math.sin(this.time*Math.PI*2/s.period+(s.phase||0))*s.amplitude;s.x=s.ox+(s.axis==='x'?t:0);s.y=s.oy+(s.axis==='y'?t:0)}s.dx=s.x-x;s.dy=s.y-y}
+ for(const p of this.players.values()){
+  if(p.dead){if(p.connected&&(p.respawn-=dt)<=0)this.spawn(p);continue}
+  if(!p.connected||this.tick-p.lastInput>30){p.input=blank();p.jumpQueued=false}
+  const i=p.input;p.age+=dt;p.shot=Math.max(0,p.shot-dt);p.flash=Math.max(0,p.flash-dt);p.hurt=Math.max(0,p.hurt-dt);p.protect=Math.max(0,p.protect-dt);p.recoil*=.78;p.kick*=.78;p.squash*=.8;
+  if(p.reload>0){p.reload=Math.max(0,p.reload-dt);if(p.reload===0)p.ammo=3}
+  const base=this.map.p.find(s=>s.id===p.standing);if(p.on&&base){p.x+=base.dx;p.y+=base.dy}
+  const move=Number(i.right)-Number(i.left);p.vx=ease(p.vx,move*320,move?(p.on?17:7):(p.on?20:1.5));p.coyote=p.on?.105:p.coyote-dt;if(p.jumpQueued&&p.coyote>0){p.vy=-790;p.coyote=0;p.on=false;p.squash=-.15}p.jumpQueued=false;p.vy=Math.min(1150,p.vy+1780*dt);
+  const hw=12.76,ht=37.7;let nx=p.x+p.vx*dt;
+  for(const s of this.map.p){if(p.y>s.y+.4&&p.y-ht<s.y+s.h-.4&&nx+hw>s.x&&nx-hw<s.x+s.w){if(p.vx>0&&p.x+hw<=s.x+.7){nx=s.x-hw;p.vx=0}else if(p.vx<0&&p.x-hw>=s.x+s.w-.7){nx=s.x+s.w+hw;p.vx=0}}}
+  p.x=nx;let ny=p.y+p.vy*dt,land=null;p.on=false;
+  for(const s of this.map.p){if(p.x+hw<=s.x||p.x-hw>=s.x+s.w)continue;if(p.vy>=0&&p.y<=s.y+.6&&ny>=s.y&&(!land||s.y<land.y))land=s;else if(p.vy<0&&p.y-ht>=s.y+s.h-.6&&ny-ht<=s.y+s.h){ny=s.y+s.h+ht;p.vy=0}}
+  if(land){ny=land.y;p.vy=0;p.on=true}p.standing=land?.id??null;p.y=ny;p.walk=ease(p.walk,p.on?clamp(Math.abs(p.vx)/260,0,1):0,12);p.phase+=Math.max(.8,Math.abs(p.vx)/29)*dt;p.lean=ease(p.lean,clamp(p.vx/320,-1,1),10);p.air=ease(p.air,p.on?0:1,12);p.idle=ease(p.idle,p.on&&!move?1:0,6);p.aim=Math.atan2(i.aimY,i.aimX);
+  if(this.map.hazard==='lava'&&p.y>=this.map.lavaY){p.hp-=90*dt;if(p.hp<=0)this.kill(p)}if(p.y>this.map.height+75||p.x<-110||p.x>this.map.width+110)this.kill(p);if(!p.dead&&p.connected&&i.shoot&&p.shot<=0&&p.ammo>0&&p.reload===0)this.fire(p);
+ }
+ for(const b of this.bullets){if(this.phase!=='playing')break;let dx=b.vx*dt,dy=b.vy*dt,best=2,hit=null,player=false;for(const s of this.map.p){let u=segment(b.x,b.y,dx,dy,s);if(u!==null&&u<best){best=u;hit=s;player=false}}for(const p of this.players.values()){if(p.id===b.owner||p.dead||!p.connected||p.protect>0||this.mode==='teams'&&p.team===b.team)continue;let u=segment(b.x,b.y,dx,dy,{x:p.x-13,y:p.y-38,w:26,h:38});if(u!==null&&u<best){best=u;hit=p;player=true}}if(hit){b.life=0;if(player){hit.hp=Math.max(0,hit.hp-34);hit.hurt=.26;hit.vx+=Math.sign(b.vx)*85;this.events.push({kind:'hit',id:hit.id});if(hit.hp===0)this.kill(hit,b.owner)}else if(hit.type==='breakable'&&--hit.hp<=0){this.map.p=this.map.p.filter(s=>s!==hit)}}else{b.x+=dx;b.y+=dy;b.life-=dt}}
+ this.bullets=this.bullets.filter(b=>b.life>0&&b.x>-80&&b.x<this.map.width+80&&b.y>-80&&b.y<this.map.height+80)
+ }
+ snapshot(){return{type:'state',code:this.code,phase:this.phase,host:this.host,mode:this.mode,arenaId:this.arenaId,target:this.target,tick:this.tick,time:this.time,scores:this.scores,winners:this.winners,map:this.phase==='lobby'?null:this.map,bullets:this.bullets,players:[...this.players.values()].map(({input,lastInput,jumpQueued,...p})=>({...p,teamColor:TEAM_COLORS[p.team]}))}}
 }
