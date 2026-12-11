@@ -291,9 +291,9 @@ export function createGameServer({ maxRooms = 100, publicOrigin, rejoinMs = 20_0
       for (const group of rooms.values()) {
         const { game } = group;
         if (game.phase === 'lobby' || game.phase === 'finished') continue;
-        const before = game.phase;
+        const before = game.phase + ':' + game.roundState + ':' + game.roundNumber;
         game.step();
-        if (before !== game.phase || game.tick % SNAPSHOT_INTERVAL === 0) broadcast(group);
+        if (before !== game.phase + ':' + game.roundState + ':' + game.roundNumber || game.tick % SNAPSHOT_INTERVAL === 0) broadcast(group);
       }
     }
   }, Math.floor(STEP_MS / 2));
