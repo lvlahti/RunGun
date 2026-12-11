@@ -5,11 +5,11 @@ import { createGameServer } from '../src/server.js';
 import { WebSocket } from 'ws';
 const add=(r,n)=>{for(let i=0;i<n;i++)assert.equal(r.addPlayer('p'+i,'Player '+i,{color:'#75d9aa'}),true)};
 const advance=(r,n)=>{for(let i=0;i<n;i++)r.step()};
-test('2 to 16 players, team selection, host validation and larger maps',()=>{
+test('2 to 16 players, team selection, host validation and original full-screen maps',()=>{
  const r=new Room('ABCDEF');add(r,16);assert.equal(r.addPlayer('extra','extra'),false);assert.equal(r.configure('p1',15,0,'teams'),false);assert.equal(r.configure('p0',15,0,'teams'),true);assert.equal(r.start('p0'),false);
  for(let i=0;i<16;i++)assert.equal(r.team('p'+i,i%8),true);
- assert.equal(r.team('p0',8),false);assert.equal(r.start('p0'),true);assert.equal(r.map.width,3840);assert.equal(r.team('p0',1),false);
- const s=new Room('AAAAAA');add(s,2);assert.equal(s.start('p0'),true);assert.equal(s.map.width,2560);
+ assert.equal(r.team('p0',8),false);assert.equal(r.start('p0'),true);assert.equal(r.map.width,1280);assert.equal(r.team('p0',1),false);
+ const s=new Room('AAAAAA');add(s,2);assert.equal(s.start('p0'),true);assert.equal(s.map.width,1280);
 });
 test('three shots, automatic reload, no client ammo authority',()=>{
  const r=new Room('AAAAAA');add(r,2);r.start('p0');let p=r.players.get('p0');p.x=200;p.y=630;p.protect=0;
@@ -29,6 +29,9 @@ test('real WebSocket lobby with sixteen clients and start', {timeout:20000}, asy
  const get=(p,pred)=>{let i=p.queue.findIndex(pred);return i>=0?Promise.resolve(p.queue.splice(i,1)[0]):new Promise(resolve=>p.waiters.push({pred,resolve}))};const send=(p,m)=>p.ws.send(JSON.stringify(m));
  try{const first=await peer();send(first,{type:'create',name:'P0',mode:'teams'});const joined=await get(first,m=>m.type==='joined');
  for(let i=1;i<16;i++){const p=await peer();send(p,{type:'join',name:'P'+i,code:joined.code});await get(p,m=>m.type==='joined');send(p,{type:'team',team:i%8})}
- const full=await get(first,m=>m.type==='state'&&m.players.length===16&&m.players.some(q=>q.team===7));assert.equal(full.players.length,16);send(first,{type:'start'});const live=await get(first,m=>m.type==='state'&&m.phase==='playing');assert.equal(live.map.width,3840);assert.equal(live.players.length,16);
+ const full=await get(first,m=>m.type==='state'&&m.players.length===16&&m.players.some(q=>q.team===7));assert.equal(full.players.length,16);send(first,{type:'start'});const live=await get(first,m=>m.type==='state'&&m.phase==='playing');assert.equal(live.map.width,1280);assert.equal(live.players.length,16);
  }finally{for(const p of clients)p.ws.terminate();await app.close()}
 });
+
+test('all fourteen arenas retain original dimensions and geometry',()=>{for(let i=0;i<14;i++){const r=new Room('AAAAAA');add(r,16);assert.ok(r.configure('p0',15,i,'ffa'));assert.ok(r.start('p0'));assert.equal(r.map.width,1280);assert.equal(r.map.height,720);assert.ok(r.map.p.every(p=>p.x>=0&&p.x+p.w<=1280));}});
+test('input acknowledgement reflects a simulated step',()=>{let r=new Room('AAAAAA');add(r,2);r.start('p0');r.setInput('p0',{left:false,right:true,jump:false,shoot:false,aimX:1,aimY:0,seq:27});r.step();assert.equal(r.snapshot().players[0].ack,27)});

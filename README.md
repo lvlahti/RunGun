@@ -7,8 +7,8 @@ A browser-based online platform shooter rebuilt from Roundshot Sandbox 0.3. The 
 - 2–16 human players. Free-for-all Deathmatch or Team Deathmatch with eight freely selectable teams. No fixed team sizes; at least two occupied teams required. Friendly fire is off.
 - The host selects one of 14 arena designs and a kill target, then starts the match. Matches last up to five minutes; ties are shown. Return to lobby for a rematch.
 - A/D or arrows move; W/Space/Up jumps; mouse aims and fires. Three bullets per magazine, 1.5-second automatic reload, 34 damage per hit, 2-second respawn, brief spawn protection.
-- Maps span 2560 × 720 world units for 2–8 players and 3840 × 720 for 9–16. Camera follows your fighter. Moving, destructible and rope platforms and lava/void are carried over from the source design.
-- The Node server owns physics, hits, ammunition, team membership and scores. Clients send input only. WebSocket snapshots run at 20 Hz; simulation runs at 60 Hz. Rejoin is available for a short disconnect while the page remains open.
+- All 14 maps use the original 1280 × 720 dimensions, fully visible without a scrolling camera. Moving, destructible and rope platforms and lava/void are carried over from the source design.
+- The Node server owns physics, hits, ammunition, team membership and scores. Clients send input only. WebSocket snapshots run at 30 Hz; simulation runs at 60 Hz. The browser predicts local movement, reconciles against acknowledged server inputs, interpolates remote entities and displays round-trip ping. Rejoin is available for a short disconnect while the page remains open.
 
 ## Run
 Requires Node 24+.
