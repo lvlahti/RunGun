@@ -57,7 +57,7 @@ function readInput(message) {
   if (!Number.isFinite(message.aim) || Math.abs(message.aim) > Math.PI + 0.001) return null;
   return {
     left: message.move === -1, right: message.move === 1,
-    jump: message.jump === true, shield: message.shield === true,
+    jump: message.jump === true, crouch: message.crouch === true, shield: message.shield === true,
     shoot: message.shoot === true, reload: message.reload === true,
     aimX: Math.cos(message.aim), aimY: Math.sin(message.aim),
     seq: Number.isSafeInteger(message.seq) && message.seq >= 0 ? message.seq : 0,
@@ -81,6 +81,7 @@ function error(peer, code, message) {
 function broadcast(group) {
   const state = group.game.snapshot();
   const events = group.game.drainEvents();
+  // Offers are intentionally public in this casual game; all choices remain server validated.
   const packet = JSON.stringify({ ...state, events });
   for (const seat of group.seats.values()) {
     if (seat.peer) send(seat.peer, packet);
@@ -194,6 +195,10 @@ export function createGameServer({ maxRooms = 100, publicOrigin, rejoinMs = 20_0
         if (input) game.setInput(id, input);
         break;
       }
+      case 'card':
+        if(game.choose(id,message.card)) broadcast(group);
+        else error(peer,'card_unavailable','Choose one of your offered cards.');
+        break;
       case 'configure':
         if (game.configure(id, message.target, message.arenaId, message.mode)) broadcast(group);
         else error(peer, 'settings_unavailable', 'Only the host can change valid settings in the lobby.');
